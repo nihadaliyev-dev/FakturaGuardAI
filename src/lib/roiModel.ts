@@ -20,8 +20,10 @@ export interface RoiAssumptions {
   accountantCostPerHourAzn: number;
   /** Average invoice value, AZN (ƏDV-siz). */
   avgInvoiceValueAzn: number;
-  /** Share of total spend lost to overcharges, shortages, duplicates (%). */
-  leakageRatePct: number;
+  /** Share of invoices that contain at least one billing error (%). */
+  errorInvoiceSharePct: number;
+  /** On an erroneous invoice, how much is over-billed, as % of its value. */
+  avgErrorSizePct: number;
   /** Share of that leakage the agent actually catches (%) — never assume 100. */
   detectionRatePct: number;
   /** Share of invoices cleared with no human touch (%). */
@@ -36,6 +38,7 @@ export interface RoiResult {
   hoursSavedPerMonth: number;
   laborSavingPerMonthAzn: number;
   monthlySpendAzn: number;
+  erroneousInvoicesPerMonth: number;
   theoreticalLeakageAzn: number;
   recoveredLeakagePerMonthAzn: number;
   grossBenefitPerMonthAzn: number;
@@ -61,10 +64,11 @@ export const DEFAULT_ROI_ASSUMPTIONS: RoiAssumptions = {
   manualMinutesPerInvoice: 25,
   accountantCostPerHourAzn: 14,
   avgInvoiceValueAzn: 8500,
-  leakageRatePct: 2.4,
+  errorInvoiceSharePct: 4,
+  avgErrorSizePct: 8,
   detectionRatePct: 72,
   stpRatePct: 80,
-  platformCostPerMonthAzn: 1800,
+  platformCostPerMonthAzn: 6000,
 };
 
 /** Slider bounds, shown and enforced in the UI. */
@@ -76,10 +80,11 @@ export const ROI_INPUT_BOUNDS: Record<
   manualMinutesPerInvoice: { min: 5, max: 60, step: 1 },
   accountantCostPerHourAzn: { min: 5, max: 60, step: 1 },
   avgInvoiceValueAzn: { min: 500, max: 50000, step: 500 },
-  leakageRatePct: { min: 0, max: 8, step: 0.1 },
+  errorInvoiceSharePct: { min: 0, max: 25, step: 0.5 },
+  avgErrorSizePct: { min: 0, max: 30, step: 0.5 },
   detectionRatePct: { min: 0, max: 100, step: 1 },
   stpRatePct: { min: 0, max: 100, step: 1 },
-  platformCostPerMonthAzn: { min: 200, max: 20000, step: 100 },
+  platformCostPerMonthAzn: { min: 500, max: 40000, step: 500 },
 };
 
 /** Published next to the numbers so nothing is taken on trust. */
@@ -89,8 +94,9 @@ export const ROI_FORMULAS = {
   hoursSaved:
     "qənaət saat/ay = faktura/ay × (əl ilə dəq − qalıq dəq) ÷ 60",
   laborSaving: "əmək qənaəti = qənaət saat/ay × mühasib AZN/saat",
+  erroneousInvoices: "xətalı faktura/ay = faktura/ay × xətalı faktura payı%",
   recoveredLeakage:
-    "tutulan sızma = faktura/ay × orta məbləğ × sızma% × aşkarlama%",
+    "tutulan sızma = xətalı faktura/ay × orta məbləğ × xəta ölçüsü% × aşkarlama%",
   net: "xalis fayda = (əmək qənaəti + tutulan sızma) − platforma xərci",
   payback: "özünüödəmə = platforma xərci ÷ (ümumi fayda ÷ 30 gün)",
 } as const;
@@ -130,7 +136,15 @@ export function computeRoi(raw: RoiAssumptions): RoiResult {
   const laborSavingPerMonthAzn = hoursSavedPerMonth * a.accountantCostPerHourAzn;
 
   const monthlySpendAzn = a.invoicesPerMonth * a.avgInvoiceValueAzn;
-  const theoreticalLeakageAzn = monthlySpendAzn * (a.leakageRatePct / 100);
+
+  // Leakage is not a flat percentage of all spend — it sits inside the minority
+  // of invoices that carry an error. Modelling it as "x% of total spend" is what
+  // produced the earlier, indefensible 71x return: splitting it into how OFTEN
+  // an invoice is wrong and how BADLY keeps the number arguable with a CFO.
+  const erroneousInvoicesPerMonth =
+    a.invoicesPerMonth * (a.errorInvoiceSharePct / 100);
+  const theoreticalLeakageAzn =
+    erroneousInvoicesPerMonth * a.avgInvoiceValueAzn * (a.avgErrorSizePct / 100);
   const recoveredLeakagePerMonthAzn =
     theoreticalLeakageAzn * (a.detectionRatePct / 100);
 
@@ -155,6 +169,7 @@ export function computeRoi(raw: RoiAssumptions): RoiResult {
     hoursSavedPerMonth: round2(hoursSavedPerMonth),
     laborSavingPerMonthAzn: round2(laborSavingPerMonthAzn),
     monthlySpendAzn: round2(monthlySpendAzn),
+    erroneousInvoicesPerMonth: round2(erroneousInvoicesPerMonth),
     theoreticalLeakageAzn: round2(theoreticalLeakageAzn),
     recoveredLeakagePerMonthAzn: round2(recoveredLeakagePerMonthAzn),
     grossBenefitPerMonthAzn: round2(grossBenefitPerMonthAzn),

@@ -220,7 +220,7 @@ export default function OcrComparison() {
             <Microscope className="w-6 h-6" />
           </div>
           <div>
-            <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">
+            <h2 className="text-2xl font-semibold text-slate-900 tracking-tight">
               Niyə bu, sadəcə OCR deyil?
             </h2>
             <p className="text-sm text-slate-600 mt-1 leading-relaxed max-w-4xl">
@@ -240,7 +240,7 @@ export default function OcrComparison() {
         <div className="px-6 py-4 border-b border-slate-200">
           <div className="flex items-center gap-2 mb-3">
             <Play className="w-4 h-4 text-blue-600" />
-            <h3 className="text-base font-extrabold text-slate-900">
+            <h3 className="text-base font-semibold text-slate-900">
               Canlı Laboratoriya — bir faktura sətri, iki alqoritm
             </h3>
           </div>
@@ -250,7 +250,7 @@ export default function OcrComparison() {
                 key={p.id}
                 type="button"
                 onClick={() => applyPreset(p)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-extrabold border transition ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
                   activePreset === p.id
                     ? "bg-blue-600 text-white border-blue-700 shadow-sm"
                     : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
@@ -260,7 +260,7 @@ export default function OcrComparison() {
               </button>
             ))}
             {activePreset === "custom" && (
-              <span className="px-3 py-1.5 rounded-lg text-xs font-extrabold bg-indigo-600 text-white border border-indigo-700">
+              <span className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white border border-indigo-700">
                 Sizin sətriniz
               </span>
             )}
@@ -277,7 +277,7 @@ export default function OcrComparison() {
           <div className="lg:col-span-5">
             <label
               htmlFor="probe-desc"
-              className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1"
+              className="block font-mono text-[0.625rem] font-medium text-slate-500 mb-1"
             >
               Təchizatçının yazdığı mal adı
             </label>
@@ -292,7 +292,7 @@ export default function OcrComparison() {
           <div className="lg:col-span-2">
             <label
               htmlFor="probe-unit"
-              className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1"
+              className="block font-mono text-[0.625rem] font-medium text-slate-500 mb-1"
             >
               Vahid
             </label>
@@ -307,7 +307,7 @@ export default function OcrComparison() {
           <div className="lg:col-span-2">
             <label
               htmlFor="probe-qty"
-              className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1"
+              className="block font-mono text-[0.625rem] font-medium text-slate-500 mb-1"
             >
               Miqdar
             </label>
@@ -322,7 +322,7 @@ export default function OcrComparison() {
           <div className="lg:col-span-1">
             <label
               htmlFor="probe-price"
-              className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1"
+              className="block font-mono text-[0.625rem] font-medium text-slate-500 mb-1"
             >
               Qiymət
             </label>
@@ -338,7 +338,7 @@ export default function OcrComparison() {
           <div className="lg:col-span-2">
             <label
               htmlFor="probe-total"
-              className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1"
+              className="block font-mono text-[0.625rem] font-medium text-slate-500 mb-1"
             >
               Fakturada yazılan cəm
             </label>
@@ -361,7 +361,7 @@ export default function OcrComparison() {
           <div className="p-6 bg-slate-50/60">
             <div className="flex items-center gap-2 mb-4">
               <ScanLine className="w-5 h-5 text-slate-500" />
-              <h4 className="text-sm font-extrabold text-slate-700 uppercase tracking-wider">
+              <h4 className="text-[0.8125rem] font-semibold text-slate-600">
                 Klassik OCR + Şablon Uyğunluğu
               </h4>
             </div>
@@ -371,7 +371,11 @@ export default function OcrComparison() {
                 <dt className="font-bold text-slate-500 mb-0.5">
                   Seçilən nomenklatura
                 </dt>
-                <dd className="font-mono font-extrabold text-sm text-slate-900">
+                <dd
+                  className={`font-mono font-semibold text-sm ${
+                    skuDiffers ? "text-rose-700" : "text-slate-900"
+                  }`}
+                >
                   {ocr.sku ? (
                     <>
                       {ocr.sku.skuCode}
@@ -395,7 +399,11 @@ export default function OcrComparison() {
                 <dt className="font-bold text-slate-500 mb-0.5">
                   ERP-ə yazılan miqdar
                 </dt>
-                <dd className="font-mono font-extrabold text-sm text-slate-900">
+                <dd
+                  className={`font-mono font-semibold text-sm ${
+                    qtyDiffers ? "text-rose-700" : "text-slate-900"
+                  }`}
+                >
                   {num(ocr.blob.qty)}{" "}
                   {ocr.sku ? ocr.sku.baseUnit : probe.rawUnit}
                 </dd>
@@ -408,7 +416,11 @@ export default function OcrComparison() {
                 <dt className="font-bold text-slate-500 mb-0.5">
                   ERP-ə yazılan sətir cəmi
                 </dt>
-                <dd className="font-mono font-extrabold text-sm text-slate-900">
+                <dd
+                  className={`font-mono font-semibold text-sm ${
+                    totalDiffers ? "text-rose-700" : "text-slate-900"
+                  }`}
+                >
                   {num(probe.printedLineTotal)} AZN
                 </dd>
                 <p className="text-[11px] text-slate-500 mt-1.5">
@@ -432,7 +444,7 @@ export default function OcrComparison() {
           <div className="p-6">
             <div className="flex items-center gap-2 mb-4">
               <BrainCircuit className="w-5 h-5 text-blue-600" />
-              <h4 className="text-sm font-extrabold text-blue-700 uppercase tracking-wider">
+              <h4 className="text-[0.8125rem] font-semibold text-blue-700">
                 FakturaGuard Deterministik Mühərrik
               </h4>
             </div>
@@ -442,11 +454,15 @@ export default function OcrComparison() {
                 <dt className="font-bold text-slate-500 mb-0.5">
                   Seçilən nomenklatura
                 </dt>
-                <dd className="font-mono font-extrabold text-sm text-slate-900">
+                <dd
+                  className={`font-mono font-semibold text-sm ${
+                    skuDiffers && ours.match ? "text-emerald-700" : "text-slate-900"
+                  }`}
+                >
                   {ours.match ? (
                     <>
                       {ours.match.sku.skuCode}
-                      <span className="ml-2 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-sans font-extrabold border border-indigo-200">
+                      <span className="ml-2 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-sans font-semibold border border-indigo-200">
                         {ours.match.score}/100
                       </span>
                       <span className="block font-sans font-semibold text-slate-700 mt-0.5">
@@ -473,7 +489,11 @@ export default function OcrComparison() {
                 <dt className="font-bold text-slate-500 mb-0.5">
                   ERP-ə yazılan miqdar
                 </dt>
-                <dd className="font-mono font-extrabold text-sm text-slate-900">
+                <dd
+                  className={`font-mono font-semibold text-sm ${
+                    qtyDiffers ? "text-emerald-700" : "text-slate-900"
+                  }`}
+                >
                   {num(ours.normalizedQty)} {ours.conv.unit}
                   {ours.conv.factor !== 1 && (
                     <span className="ml-2 text-[11px] font-sans font-semibold text-slate-500">
@@ -491,7 +511,11 @@ export default function OcrComparison() {
                 <dt className="font-bold text-slate-500 mb-0.5">
                   Yenidən hesablanmış sətir cəmi
                 </dt>
-                <dd className="font-mono font-extrabold text-sm text-slate-900">
+                <dd
+                  className={`font-mono font-semibold text-sm ${
+                    totalDiffers ? "text-emerald-700" : "text-slate-900"
+                  }`}
+                >
                   {num(ours.calculatedTotal)} AZN
                 </dd>
                 <p className="text-[11px] mt-1.5 leading-relaxed">
@@ -582,14 +606,14 @@ export default function OcrComparison() {
       {/* Capability matrix */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-200">
-          <h3 className="text-base font-extrabold text-slate-900">
+          <h3 className="text-base font-semibold text-slate-900">
             Funksional Müqayisə
           </h3>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-slate-100 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
+              <tr className="bg-slate-100 border-b border-slate-200 text-[0.6875rem] font-semibold text-slate-600">
                 <th className="py-3 px-5 w-56">Ölçü</th>
                 <th className="py-3 px-5">Klassik OCR / Şablon</th>
                 <th className="py-3 px-5 bg-blue-50 text-blue-800">
@@ -600,7 +624,7 @@ export default function OcrComparison() {
             <tbody className="divide-y divide-slate-200 text-xs">
               {CAPABILITIES.map((row) => (
                 <tr key={row.dimension} className="hover:bg-slate-50/60 transition">
-                  <td className="py-3.5 px-5 font-extrabold text-slate-900 align-top">
+                  <td className="py-3.5 px-5 font-semibold text-slate-900 align-top">
                     {row.dimension}
                   </td>
                   <td className="py-3.5 px-5 text-slate-600 align-top">

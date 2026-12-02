@@ -50,6 +50,22 @@ export default function DisputeModal({
       .finally(() => setLoading(false));
   }, [isOpen, auditResult]);
 
+  // A dialog must be dismissable from the keyboard, and the page behind it must
+  // not scroll while it is open.
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const currentLangDraft = drafts ? drafts[lang] : null;
@@ -77,7 +93,14 @@ export default function DisputeModal({
     : "#";
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 bg-navy-950/75 backdrop-blur-sm flex items-center justify-center p-4 animate-slide-panel"
+    >
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh]">
         {/* Modal Header */}
         <div className="bg-rose-600 text-white px-6 py-4 flex items-center justify-between">
@@ -86,7 +109,7 @@ export default function DisputeModal({
               <ShieldAlert className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="text-lg font-extrabold tracking-tight">
+              <h3 className="text-lg font-semibold tracking-tight">
                 Avtonom Təchizatçı Etiraz Məktubu Generatoru
               </h3>
               <p className="text-xs text-rose-100">
@@ -125,7 +148,7 @@ export default function DisputeModal({
                 key={item.id}
                 type="button"
                 onClick={() => setLang(item.id)}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition ${
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
                   lang === item.id
                     ? "bg-navy-900 text-white shadow-sm"
                     : "text-slate-600 hover:text-slate-900"
@@ -140,7 +163,7 @@ export default function DisputeModal({
             <button
               type="button"
               onClick={() => setChannel("email")}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
                 channel === "email"
                   ? "bg-blue-600 text-white"
                   : "text-slate-600 hover:text-slate-900"
@@ -152,7 +175,7 @@ export default function DisputeModal({
             <button
               type="button"
               onClick={() => setChannel("whatsapp")}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
                 channel === "whatsapp"
                   ? "bg-emerald-600 text-white"
                   : "text-slate-600 hover:text-slate-900"
@@ -177,10 +200,10 @@ export default function DisputeModal({
             <div className="space-y-3">
               {channel === "email" && (
                 <div className="rounded-xl bg-slate-100 border border-slate-200 px-4 py-2.5 text-xs">
-                  <span className="font-bold text-slate-500 uppercase mr-2">
+                  <span className="font-medium text-slate-500 mr-2">
                     Mövzu (Subject):
                   </span>
-                  <span className="font-extrabold text-slate-900">
+                  <span className="font-semibold text-slate-900">
                     {currentLangDraft.subject}
                   </span>
                 </div>
@@ -231,7 +254,7 @@ export default function DisputeModal({
             <button
               type="button"
               onClick={handleCopy}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs font-extrabold shadow transition"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs font-semibold shadow transition"
             >
               {copied ? (
                 <>

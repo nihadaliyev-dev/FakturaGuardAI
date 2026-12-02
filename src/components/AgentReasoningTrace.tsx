@@ -1,14 +1,7 @@
 "use client";
 
 import React from "react";
-import {
-  CheckCircle2,
-  AlertTriangle,
-  XCircle,
-  Loader2,
-  Cpu,
-  Clock,
-} from "lucide-react";
+import { Check, AlertTriangle, X } from "lucide-react";
 import type { AgentReasoningStep } from "@/types/invoice";
 
 interface AgentReasoningTraceProps {
@@ -17,138 +10,149 @@ interface AgentReasoningTraceProps {
   isRunning: boolean;
 }
 
-const PREVIEW_PLACEHOLDER_STEPS = [
-  "Sənəd oxunur (Multimodal Vision) — Struktur sahələr və sətirlər çıxarılır...",
-  "Semantik SKU & Ölçü Vahidi çevrilməsi aparılır (RU/EN → ERP Kataloq)...",
-  "Deterministik Riyazi Qalxan — 18% ƏDV və vurma əməliyyatları yoxlanılır...",
-  "3-Tərəfli Üzləşdirmə — Satınalma Sifarişi (PO) və Anbar Aktı (GRN) tutuşdurulur...",
-  "Yekun Audit Qərarı və Təchizatçı İntizam Aktı hazırlanır...",
+const PHASES = [
+  { label: "Oxunuş", detail: "Sənəd multimodal olaraq oxunur" },
+  { label: "SKU və vahid", detail: "AZ/RU/EN adlar kataloqa bağlanır" },
+  { label: "Riyazi qalxan", detail: "Bütün məbləğlər yenidən hesablanır" },
+  { label: "3-tərəfli üzləşdirmə", detail: "Sifariş və anbar aktı tutuşdurulur" },
+  { label: "Qərar", detail: "Ödəniş təsdiqlənir və ya bloklanır" },
 ];
+
+type LampState = "idle" | "live" | "ok" | "warn" | "fail";
+
+function lampClasses(state: LampState): string {
+  switch (state) {
+    case "live":
+      return "border-blue-400 bg-blue-400/15 text-blue-200 shadow-[0_0_14px_rgba(46,153,173,0.55)]";
+    case "ok":
+      return "border-emerald-400/70 bg-emerald-400/10 text-emerald-300";
+    case "warn":
+      return "border-amber-400/70 bg-amber-400/10 text-amber-300";
+    case "fail":
+      return "border-rose-400/70 bg-rose-400/10 text-rose-300";
+    default:
+      return "border-white/10 bg-white/[0.02] text-slate-600";
+  }
+}
 
 export default function AgentReasoningTrace({
   steps,
   activeStepIndex,
   isRunning,
 }: AgentReasoningTraceProps) {
-  const displayCount = isRunning ? 5 : steps.length;
-  if (displayCount === 0) return null;
+  if (!isRunning && steps.length === 0) return null;
+
+  const completed = isRunning ? activeStepIndex : PHASES.length;
+  const progressPct = (completed / PHASES.length) * 100;
+  const totalSeconds = steps.reduce((acc, s) => acc + s.durationMs, 0) / 1000;
+
+  const stateFor = (idx: number): LampState => {
+    if (isRunning && idx === activeStepIndex) return "live";
+    if (idx >= completed) return "idle";
+    const step = steps[idx];
+    if (!step) return "ok";
+    if (step.status === "error") return "fail";
+    if (step.status === "warning") return "warn";
+    return "ok";
+  };
 
   return (
-    <div className="bg-navy-900 text-white rounded-2xl border border-slate-800 p-5 shadow-lg">
-      <div className="flex items-center justify-between mb-4">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-blue-500/20 border border-blue-400/30 flex items-center justify-center">
-            <Cpu className="w-4 h-4 text-blue-400" />
-          </div>
-          <div>
-            <h3 className="text-sm font-extrabold uppercase tracking-wider text-white">
-              Canlı AI Agent Düşüncə İzi (Multi-Step Audit Trace)
-            </h3>
-            <p className="text-xs text-slate-400">
-              Avtonom 5-mərhələli yoxlama konveyeri • Sıfır riyazi hallüsinasiya
-            </p>
-          </div>
+    <section
+      aria-label="Audit mərhələləri"
+      aria-busy={isRunning}
+      className="rounded-2xl bg-navy-900 chassis-grid border border-black/40 overflow-hidden shadow-lg"
+    >
+      {/* Status line across the top of the panel */}
+      <div className="flex items-center justify-between gap-4 px-5 py-3.5 border-b border-white/[0.07]">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span
+            className={`w-2 h-2 rounded-full shrink-0 ${
+              isRunning
+                ? "bg-blue-400 animate-pulse-lamp shadow-[0_0_8px_rgba(46,153,173,0.9)]"
+                : "bg-emerald-400 shadow-[0_0_8px_rgba(58,154,105,0.8)]"
+            }`}
+          />
+          <h2 className="text-[0.875rem] font-medium text-white truncate">
+            {isRunning
+              ? "Audit konveyeri işləyir"
+              : "Audit konveyeri tamamlandı"}
+          </h2>
         </div>
 
-        <div className="flex items-center gap-2 text-xs font-mono">
-          {isRunning ? (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-500/20 text-blue-300 border border-blue-400/30 font-semibold">
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              Mərhələ {Math.min(activeStepIndex + 1, 5)} / 5 icra olunur...
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 font-semibold">
-              <Clock className="w-3.5 h-3.5" />
-              Cəmi{" "}
-              {(
-                steps.reduce((acc, s) => acc + s.durationMs, 0) / 1000
-              ).toFixed(2)}{" "}
-              san. tamamlandı
-            </span>
-          )}
-        </div>
+        <span className="font-mono text-[0.6875rem] text-slate-400 shrink-0">
+          {isRunning
+            ? `${Math.min(activeStepIndex + 1, PHASES.length)} / ${PHASES.length} mərhələ`
+            : `${totalSeconds.toFixed(2)} san · ${PHASES.length} mərhələ`}
+        </span>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-3">
-        {Array.from({ length: 5 }).map((_, idx) => {
+      {/* The sweep. One orchestrated moment: a scan line crosses the rail and
+          each lamp strikes as the machine finishes that phase. */}
+      <div
+        className={`relative h-[3px] bg-white/[0.06] ${
+          isRunning ? "scan-rail" : ""
+        }`}
+      >
+        <div
+          className={`h-full transition-[width] duration-500 ease-out ${
+            isRunning ? "bg-blue-400" : "bg-emerald-400"
+          }`}
+          style={{ width: `${progressPct}%` }}
+        />
+      </div>
+
+      <ol className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 divide-y divide-white/[0.06] lg:divide-y-0 lg:divide-x">
+        {PHASES.map((phase, idx) => {
+          const state = stateFor(idx);
           const step = steps[idx];
-          const isCompleted = !isRunning || idx < activeStepIndex;
-          const isCurrent = isRunning && idx === activeStepIndex;
-
-          let borderClass = "border-white/10 bg-navy-800/50 opacity-50";
-          let iconNode = (
-            <span className="w-5 h-5 rounded-full border border-slate-600 text-[11px] flex items-center justify-center font-mono text-slate-400">
-              {idx + 1}
-            </span>
-          );
-
-          if (isCurrent) {
-            borderClass =
-              "border-blue-400 bg-blue-950/60 ring-2 ring-blue-500/30 opacity-100";
-            iconNode = (
-              <Loader2 className="w-5 h-5 text-blue-400 animate-spin shrink-0" />
-            );
-          } else if (isCompleted && step) {
-            if (step.status === "error") {
-              borderClass = "border-rose-500/60 bg-rose-950/40 opacity-100";
-              iconNode = (
-                <XCircle className="w-5 h-5 text-rose-400 shrink-0" />
-              );
-            } else if (step.status === "warning") {
-              borderClass = "border-amber-500/60 bg-amber-950/40 opacity-100";
-              iconNode = (
-                <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
-              );
-            } else {
-              borderClass =
-                "border-emerald-500/40 bg-emerald-950/30 opacity-100";
-              iconNode = (
-                <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-              );
-            }
-          } else if (isRunning && idx < activeStepIndex) {
-            borderClass = "border-emerald-500/40 bg-emerald-950/30 opacity-100";
-            iconNode = (
-              <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-            );
-          }
+          const settled = state !== "idle" && state !== "live";
 
           return (
-            <div
-              key={idx}
-              className={`rounded-xl border p-3.5 transition-all duration-300 flex flex-col justify-between ${borderClass}`}
+            <li
+              key={phase.label}
+              className={`px-4 py-4 transition-opacity duration-300 ${
+                state === "idle" ? "opacity-40" : "opacity-100"
+              }`}
             >
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <div className="flex items-center gap-2">
-                    {iconNode}
-                    <span className="text-[11px] font-bold font-mono uppercase tracking-wider text-slate-300">
-                      Addım 0{idx + 1}
+              <div className="flex items-center gap-2.5">
+                <span
+                  key={state}
+                  className={`w-6 h-6 rounded-full border flex items-center justify-center shrink-0 ${lampClasses(
+                    state
+                  )} ${settled || state === "live" ? "animate-strike" : ""}`}
+                >
+                  {state === "ok" && <Check className="w-3.5 h-3.5" />}
+                  {state === "warn" && <AlertTriangle className="w-3 h-3" />}
+                  {state === "fail" && <X className="w-3.5 h-3.5" />}
+                  {state === "live" && (
+                    <span className="w-2 h-2 rounded-full bg-blue-300 animate-pulse-lamp" />
+                  )}
+                  {state === "idle" && (
+                    <span className="font-mono text-[0.625rem] text-slate-600">
+                      {idx + 1}
                     </span>
-                  </div>
-                  {isCompleted && step && (
-                    <span className="text-[11px] font-mono text-slate-400">
+                  )}
+                </span>
+
+                <span className="min-w-0">
+                  <span className="block text-[0.8125rem] font-medium text-white leading-tight truncate">
+                    {step?.title ?? phase.label}
+                  </span>
+                  {settled && step && (
+                    <span className="block font-mono text-[0.625rem] text-slate-500 mt-0.5">
                       {step.timestamp}
                     </span>
                   )}
-                </div>
-
-                <p className="text-xs font-bold text-white leading-snug">
-                  {isCompleted && step
-                    ? step.title
-                    : PREVIEW_PLACEHOLDER_STEPS[idx]}
-                </p>
+                </span>
               </div>
 
-              {isCompleted && step && (
-                <p className="text-[11px] text-slate-300 mt-2 pt-2 border-t border-white/10 leading-relaxed">
-                  {step.detail}
-                </p>
-              )}
-            </div>
+              <p className="text-[0.6875rem] text-slate-400 mt-2.5 leading-relaxed">
+                {settled && step ? step.detail : phase.detail}
+              </p>
+            </li>
           );
         })}
-      </div>
-    </div>
+      </ol>
+    </section>
   );
 }

@@ -668,17 +668,19 @@ describe("ROI model", () => {
     // 850 x (25 - 1.6) / 60
     assert.equal(r.hoursSavedPerMonth, 331.5);
     assert.equal(r.laborSavingPerMonthAzn, 331.5 * 14);
-    // 850 x 8500 x 2.4% x 72%
-    assert.equal(r.recoveredLeakagePerMonthAzn, 124848);
+    // 850 x 4% = 34 erroneous invoices; 34 x 8500 x 8% x 72%
+    assert.equal(r.erroneousInvoicesPerMonth, 34);
+    assert.equal(r.recoveredLeakagePerMonthAzn, 16646.4);
     assert.equal(
       r.grossBenefitPerMonthAzn,
       r.laborSavingPerMonthAzn + r.recoveredLeakagePerMonthAzn
     );
+    const round2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
     assert.equal(
       r.netBenefitPerMonthAzn,
-      r.grossBenefitPerMonthAzn - a.platformCostPerMonthAzn
+      round2(r.grossBenefitPerMonthAzn - a.platformCostPerMonthAzn)
     );
-    assert.equal(r.netBenefitPerYearAzn, r.netBenefitPerMonthAzn * 12);
+    assert.equal(r.netBenefitPerYearAzn, round2(r.netBenefitPerMonthAzn * 12));
   });
 
   it("never claims a saving when the agent is slower than the accountant", () => {
@@ -694,9 +696,9 @@ describe("ROI model", () => {
   it("reports a loss honestly when the platform costs more than it saves", () => {
     const r = computeRoi({
       ...DEFAULT_ROI_ASSUMPTIONS,
-      leakageRatePct: 0,
+      errorInvoiceSharePct: 0,
       invoicesPerMonth: 50,
-      platformCostPerMonthAzn: 20000,
+      platformCostPerMonthAzn: 40000,
     });
     assert.ok(r.netBenefitPerMonthAzn < 0, "must be allowed to go negative");
     assert.ok(r.roiMultiple < 1);
@@ -706,7 +708,7 @@ describe("ROI model", () => {
     const r = computeRoi({
       ...DEFAULT_ROI_ASSUMPTIONS,
       detectionRatePct: 480,
-      leakageRatePct: -5,
+      errorInvoiceSharePct: -5,
       invoicesPerMonth: Number.NaN,
     });
     assert.equal(r.recoveredLeakagePerMonthAzn, 0); // leakage clamped to 0

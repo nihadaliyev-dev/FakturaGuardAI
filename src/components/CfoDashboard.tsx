@@ -34,7 +34,7 @@ interface CfoDashboardProps {
  * These five are clearly labelled as demo data in the UI; every KPI above is
  * computed from these rows plus the live session, never from a magic constant.
  */
-const BASELINE_HISTORY: ProcessedHistoryEntry[] = [
+export const BASELINE_HISTORY: ProcessedHistoryEntry[] = [
   {
     id: "hist-1",
     invoiceNumber: "INV-2026-0838",
@@ -149,8 +149,14 @@ const SLIDERS: SliderDef[] = [
   },
   { key: "avgInvoiceValueAzn", label: "Orta faktura məbləği", suffix: "AZN" },
   {
-    key: "leakageRatePct",
-    label: "Sənaye üzrə sızma dərəcəsi",
+    key: "errorInvoiceSharePct",
+    label: "Xətalı fakturaların payı",
+    suffix: "%",
+    digits: 1,
+  },
+  {
+    key: "avgErrorSizePct",
+    label: "Bir xətalı fakturada artıq məbləğ",
     suffix: "%",
     digits: 1,
   },
@@ -254,7 +260,7 @@ export default function CfoDashboard({
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4 bg-white rounded-2xl border border-slate-200 px-6 py-5 shadow-sm">
         <div>
-          <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">
+          <h2 className="text-2xl font-semibold text-slate-900 tracking-tight">
             Maliyyə Direktoru (CFO) Analitika və ROI Paneli
           </h2>
           <p className="text-sm text-slate-600 mt-0.5">
@@ -272,7 +278,7 @@ export default function CfoDashboard({
           <button
             type="button"
             onClick={onJumpToAudit}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold shadow-sm transition"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition"
           >
             Yeni Faktura Yoxla
             <ArrowUpRight className="w-4 h-4" />
@@ -284,14 +290,14 @@ export default function CfoDashboard({
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+            <span className="text-[0.8125rem] font-semibold text-slate-500">
               Yoxlanılmış Fakturalar
             </span>
             <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
               <FileCheck2 className="w-5 h-5" />
             </div>
           </div>
-          <div className="text-4xl font-extrabold font-mono text-slate-900 mt-3">
+          <div className="text-4xl font-semibold font-mono text-slate-900 mt-3">
             {totalAudited}
           </div>
           <p className="text-xs text-emerald-700 font-bold mt-2">
@@ -301,14 +307,14 @@ export default function CfoDashboard({
 
         <div className="bg-gradient-to-br from-rose-600 to-rose-700 text-white rounded-2xl border border-rose-700 p-6 shadow-md">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-rose-100">
+            <span className="text-[0.8125rem] font-semibold text-rose-100">
               Bloklanmış Maliyyə Sızması
             </span>
             <div className="w-10 h-10 rounded-xl bg-white/15 text-white flex items-center justify-center">
               <ShieldCheck className="w-5 h-5" />
             </div>
           </div>
-          <div className="text-4xl font-extrabold font-mono mt-3">
+          <div className="text-4xl font-semibold font-mono mt-3">
             {azn(totalBlockedAzn)} <span className="text-lg">AZN</span>
           </div>
           <p className="text-xs text-rose-100 font-semibold mt-2">
@@ -318,14 +324,14 @@ export default function CfoDashboard({
 
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+            <span className="text-[0.8125rem] font-semibold text-slate-500">
               Avto-Təsdiq (STP) Dərəcəsi
             </span>
             <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
               <TrendingUp className="w-5 h-5" />
             </div>
           </div>
-          <div className="text-4xl font-extrabold font-mono text-slate-900 mt-3">
+          <div className="text-4xl font-semibold font-mono text-slate-900 mt-3">
             {observedStpPct.toFixed(1)}%
           </div>
           <p className="text-xs text-slate-500 font-medium mt-2">
@@ -336,14 +342,14 @@ export default function CfoDashboard({
 
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+            <span className="text-[0.8125rem] font-semibold text-slate-500">
               Qənaət Edilən Mühasib Vaxtı
             </span>
             <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
               <Clock className="w-5 h-5" />
             </div>
           </div>
-          <div className="text-4xl font-extrabold font-mono text-slate-900 mt-3">
+          <div className="text-4xl font-semibold font-mono text-slate-900 mt-3">
             {observedHoursSaved.toFixed(1)}{" "}
             <span className="text-lg font-sans">saat</span>
           </div>
@@ -359,7 +365,7 @@ export default function CfoDashboard({
         <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <SlidersHorizontal className="w-5 h-5 text-blue-600" />
-            <h3 className="text-base font-extrabold text-slate-900">
+            <h3 className="text-base font-semibold text-slate-900">
               İqtisadi Səmərə Modeli — bütün parametrləri dəyişə bilərsiniz
             </h3>
           </div>
@@ -367,7 +373,7 @@ export default function CfoDashboard({
             <button
               type="button"
               onClick={applyObservedStp}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-extrabold border border-emerald-200 transition"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold border border-emerald-200 transition"
             >
               <Calculator className="w-3.5 h-3.5" />
               Faktiki STP-ni tətbiq et ({observedStpPct.toFixed(0)}%)
@@ -375,7 +381,7 @@ export default function CfoDashboard({
             <button
               type="button"
               onClick={() => setAssumptions(DEFAULT_ROI_ASSUMPTIONS)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold border border-slate-200 transition"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 transition"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               Sıfırla
@@ -399,7 +405,7 @@ export default function CfoDashboard({
                     >
                       {s.label}
                     </label>
-                    <span className="font-mono text-sm font-extrabold text-slate-900 tabular-nums">
+                    <span className="font-mono text-sm font-semibold text-slate-900 tabular-nums">
                       {value.toLocaleString("en-US", {
                         minimumFractionDigits: s.digits ?? 0,
                         maximumFractionDigits: s.digits ?? 0,
@@ -430,23 +436,23 @@ export default function CfoDashboard({
           {/* Results */}
           <div className="xl:col-span-5 space-y-3">
             <div className="rounded-2xl bg-gradient-to-br from-slate-900 to-slate-800 text-white p-5 shadow-md">
-              <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-300">
+              <div className="text-[0.6875rem] font-semibold text-slate-300">
                 Xalis illik fayda
               </div>
-              <div className="text-4xl font-extrabold font-mono mt-1.5 tabular-nums">
+              <div className="text-4xl font-semibold font-mono mt-1.5 tabular-nums">
                 {azn(roi.netBenefitPerYearAzn, 0)}{" "}
                 <span className="text-lg">AZN</span>
               </div>
               <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
                 <div className="rounded-xl bg-white/10 px-3 py-2">
                   <div className="text-slate-300 font-semibold">ROI əmsalı</div>
-                  <div className="font-mono font-extrabold text-base">
+                  <div className="font-mono font-semibold text-base">
                     {roi.roiMultiple.toFixed(1)}×
                   </div>
                 </div>
                 <div className="rounded-xl bg-white/10 px-3 py-2">
                   <div className="text-slate-300 font-semibold">Özünüödəmə</div>
-                  <div className="font-mono font-extrabold text-base">
+                  <div className="font-mono font-semibold text-base">
                     {roi.paybackDays.toFixed(1)} gün
                   </div>
                 </div>
@@ -470,6 +476,10 @@ export default function CfoDashboard({
                 {
                   k: "Aylıq satınalma həcmi",
                   v: `${azn(roi.monthlySpendAzn, 0)} AZN`,
+                },
+                {
+                  k: "Xətalı faktura sayı",
+                  v: `${azn(roi.erroneousInvoicesPerMonth, 1)} ədəd/ay`,
                 },
                 {
                   k: "Nəzəri sızma həcmi",
@@ -499,11 +509,11 @@ export default function CfoDashboard({
                 </div>
               ))}
               <div className="flex items-center justify-between px-4 py-2.5 bg-emerald-50">
-                <dt className="text-emerald-900 font-extrabold">
+                <dt className="text-emerald-900 font-semibold">
                   Xalis aylıq fayda
                 </dt>
                 <dd
-                  className={`font-mono font-extrabold tabular-nums ${
+                  className={`font-mono font-semibold tabular-nums ${
                     roi.netBenefitPerMonthAzn >= 0
                       ? "text-emerald-700"
                       : "text-rose-700"
@@ -519,7 +529,7 @@ export default function CfoDashboard({
         {/* The formulas, published */}
         <div className="px-6 pb-6">
           <div className="rounded-xl bg-slate-50 border border-slate-200 p-4">
-            <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-2">
+            <div className="text-[0.6875rem] font-semibold text-slate-500 mb-2">
               İstifadə olunan düsturlar (gizli sabit yoxdur)
             </div>
             <ul className="space-y-1 font-mono text-[11px] text-slate-700 leading-relaxed">
@@ -543,7 +553,7 @@ export default function CfoDashboard({
         <div className="xl:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
           <div className="flex items-center gap-2 mb-1">
             <AlertOctagon className="w-5 h-5 text-rose-600" />
-            <h3 className="text-base font-extrabold text-slate-900">
+            <h3 className="text-base font-semibold text-slate-900">
               Tutulmuş Maliyyə İtkilərinin Strukturu
             </h3>
           </div>
@@ -557,7 +567,7 @@ export default function CfoDashboard({
               <div key={cat.label} className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs gap-3">
                   <span className="font-bold text-slate-800">{cat.label}</span>
-                  <span className="font-mono font-extrabold text-slate-900 whitespace-nowrap tabular-nums">
+                  <span className="font-mono font-semibold text-slate-900 whitespace-nowrap tabular-nums">
                     {azn(cat.amountAzn)} AZN
                     <span className="ml-1.5 text-[10px] font-sans text-slate-500">
                       {cat.sharePct.toFixed(1)}%
@@ -578,7 +588,7 @@ export default function CfoDashboard({
         {/* Dynamic History Table */}
         <div className="xl:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-            <h3 className="text-base font-extrabold text-slate-900">
+            <h3 className="text-base font-semibold text-slate-900">
               Son Audit Edilmiş Hesab-Fakturalar (Canlı Tarixçə)
             </h3>
             <span className="text-xs font-mono font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-full">
@@ -589,7 +599,7 @@ export default function CfoDashboard({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-slate-100 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
+                <tr className="bg-slate-100 border-b border-slate-200 text-[0.6875rem] font-semibold text-slate-600">
                   <th className="py-3 px-4">Faktura №</th>
                   <th className="py-3 px-4">Təchizatçı</th>
                   <th className="py-3 px-4">PO №</th>
@@ -601,7 +611,7 @@ export default function CfoDashboard({
               <tbody className="divide-y divide-slate-200 text-xs">
                 {combinedRows.map((row) => (
                   <tr key={row.id} className="hover:bg-slate-50 transition">
-                    <td className="py-3.5 px-4 font-mono font-extrabold text-slate-900">
+                    <td className="py-3.5 px-4 font-mono font-semibold text-slate-900">
                       {row.invoiceNumber}
                     </td>
                     <td className="py-3.5 px-4 font-semibold text-slate-800">
@@ -613,7 +623,7 @@ export default function CfoDashboard({
                     <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900">
                       {azn(row.grandTotalAzn)}
                     </td>
-                    <td className="py-3.5 px-4 text-right font-mono font-extrabold">
+                    <td className="py-3.5 px-4 text-right font-mono font-semibold">
                       {row.leakageBlockedAzn > 0 ? (
                         <span className="text-rose-600">
                           +{azn(row.leakageBlockedAzn)} AZN
@@ -624,7 +634,7 @@ export default function CfoDashboard({
                     </td>
                     <td className="py-3.5 px-4">
                       <span
-                        className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${
+                        className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
                           row.status === "GREEN"
                             ? "bg-emerald-100 text-emerald-800"
                             : row.status === "RED"

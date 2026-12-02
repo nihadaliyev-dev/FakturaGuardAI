@@ -168,6 +168,58 @@ packaging trap 2,000 vs 200,000 ədəd; wrong-SKU `SKU-4115` (qayka) vs `SKU-409
 (bolt); OCR-noise `SKU-2041` vs no match; and one easy line where **both engines
 agree** — a comparison that never loses is not evidence, so do not remove it.
 
+## Design system — read before touching styles
+
+The visual concept is **"Nəzarət Postu"**: the product is a measuring instrument
+for documents, so a dark anodised chassis (sidebar + instrument bar) houses a
+bright inspection surface (the workspace). The machine is dark; what it examines
+is lit. Keep that contrast — making the sidebar light collapses the whole idea.
+
+### Tailwind's stock colour names are deliberately remapped
+
+`tailwind.config.ts` **overrides** `slate`, `blue`, `indigo`, `emerald`, `amber`
+and `rose` rather than adding new names. ~4,300 lines of UI already speak in
+those names and they carry the right semantics here:
+
+| Tailwind name | Means | Reads as |
+|---|---|---|
+| `slate` | neutral | cool steel, faint green cast |
+| `blue` | primary / machine on | instrument teal `#0C6479` |
+| `indigo` | provenance, match evidence | petrol blue |
+| `emerald` / `amber` / `rose` | the three verdict lamps | patina / signal / oxide |
+| `navy` | chassis | `#081A1F` → `#17444F` |
+
+Do **not** "fix" this by adding a parallel palette; two palettes would fight.
+Change a colour in one place: the config.
+
+### Type
+
+IBM Plex Sans + IBM Plex Mono, loaded via `next/font` in `layout.tsx` with the
+`latin`, `latin-ext` and `cyrillic` subsets. This is functional before it is
+aesthetic: the audit table puts a supplier's **Russian** description beside the
+**Azerbaijani** ERP name in the same row, and Plex covers `ə ğ ı ö ş ü ç` and
+Cyrillic in one metric family. Weights loaded are 400/500/600/700 — `font-extrabold`
+(800) is not available and renders as faux bold, so the codebase uses `font-semibold`
+as its heaviest weight. Every number is a readout: `font-mono` plus `tabular-nums`
+is enforced in `globals.css` so columns do not jitter while a slider moves.
+
+### Motion: one orchestrated moment
+
+The audit sweep is the only non-interactive animation — `.scan-rail` crosses the
+trace rail while the pipeline runs and each phase lamp strikes as it settles.
+Everything else moves only in answer to an action. Do not add fade-up entrances
+to sections or hover lifts to cards; that is the generic default this design is
+avoiding. `prefers-reduced-motion` is honoured globally in `globals.css`, and the
+sweep disappears entirely under it — every state still changes, instantly.
+
+### Quality floor
+
+Sidebar collapses below `lg` into the scrollable module strip in `page.tsx`
+(`NAV_ITEMS` is exported from `Sidebar.tsx` so both render the same list — keep
+them on one source). Header and that strip stick as one unit, because the header
+wraps to two rows on a phone. Modals close on Escape and on backdrop click, and
+lock body scroll. Focus is visible everywhere via one `:focus-visible` rule.
+
 ## Demo figures (locked by tests — changing them breaks the pitch)
 
 | Scenario | Status | Net | Gross |
@@ -216,8 +268,11 @@ returns the trap sample for any unrecognised upload. Filenames deliberately avoi
   duplicate bucket, so a duplicate that *also* overcharges reports no price
   component. Correct for payment-blocking (nothing is owed at all), misleading
   as supplier-behaviour analytics.
-- The ROI model's `detectionRatePct` is an assumption the viewer sets, not a
-  measured rate. There is no ground-truth corpus to measure it against yet.
+- The ROI model's `detectionRatePct`, `errorInvoiceSharePct` and `avgErrorSizePct`
+  are assumptions the viewer sets, not measured rates. There is no ground-truth
+  corpus to measure them against yet. The defaults were chosen to produce a
+  defensible ~3.5x return; an earlier "% of total spend" leakage model produced
+  71x and would have cost the pitch its credibility.
 
 ## House rules
 

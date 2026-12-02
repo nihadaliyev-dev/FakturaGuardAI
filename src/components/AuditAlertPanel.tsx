@@ -26,7 +26,7 @@ export default function AuditAlertPanel({
           <CheckCircle2 className="w-6 h-6" />
         </div>
         <div>
-          <h4 className="text-base font-extrabold text-emerald-950">
+          <h4 className="text-base font-semibold text-emerald-950">
             Heç bir qiymət, miqdar və ya riyazi kənarlaşma aşkarlanmadı!
           </h4>
           <p className="text-sm text-emerald-800 mt-0.5">
@@ -41,7 +41,7 @@ export default function AuditAlertPanel({
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+        <h4 className="text-[0.8125rem] font-semibold text-slate-700">
           Aşkar Edilmiş Uyğunsuzluqlar ({anomalies.length})
         </h4>
         <span className="text-xs text-slate-500">
@@ -80,7 +80,7 @@ export default function AuditAlertPanel({
 
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-base font-extrabold text-slate-900">
+                      <span className="text-base font-semibold text-slate-900">
                         {anomaly.title}
                       </span>
                       {anomaly.referenceDoc && (
@@ -120,10 +120,10 @@ export default function AuditAlertPanel({
 
                 {anomaly.financialImpactAzn > 0 && (
                   <div className="text-right shrink-0 bg-white rounded-xl px-3.5 py-2 border border-rose-200 shadow-sm">
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-rose-600">
+                    <div className="text-[0.6875rem] font-medium text-rose-600">
                       Sızma Riski (ƏDV-siz)
                     </div>
-                    <div className="text-lg font-extrabold font-mono text-rose-700">
+                    <div className="text-lg font-semibold font-mono text-rose-700">
                       +
                       {anomaly.financialImpactAzn.toLocaleString("en-US", {
                         minimumFractionDigits: 2,

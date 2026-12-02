@@ -39,7 +39,7 @@ export default function ErpDatabaseViewer() {
       {/* Header Banner */}
       <div className="bg-white rounded-2xl border border-slate-200 px-6 py-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">
+          <h2 className="text-2xl font-semibold text-slate-900 tracking-tight">
             Zavod Daxili ERP Məlumat Bazası (Açıq Şəffaflıq Rejimi)
           </h2>
           <p className="text-sm text-slate-600 mt-0.5">
@@ -72,7 +72,7 @@ export default function ErpDatabaseViewer() {
           <button
             type="button"
             onClick={() => setSubTab("pos")}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-extrabold transition ${
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition ${
               subTab === "pos"
                 ? "bg-navy-900 text-white"
                 : "text-slate-600 hover:text-slate-900"
@@ -85,7 +85,7 @@ export default function ErpDatabaseViewer() {
           <button
             type="button"
             onClick={() => setSubTab("grns")}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-extrabold transition ${
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition ${
               subTab === "grns"
                 ? "bg-navy-900 text-white"
                 : "text-slate-600 hover:text-slate-900"
@@ -98,7 +98,7 @@ export default function ErpDatabaseViewer() {
           <button
             type="button"
             onClick={() => setSubTab("skus")}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-extrabold transition ${
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition ${
               subTab === "skus"
                 ? "bg-navy-900 text-white"
                 : "text-slate-600 hover:text-slate-900"
@@ -111,7 +111,7 @@ export default function ErpDatabaseViewer() {
           <button
             type="button"
             onClick={() => setSubTab("history")}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-extrabold transition ${
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition ${
               subTab === "history"
                 ? "bg-navy-900 text-white"
                 : "text-slate-600 hover:text-slate-900"
@@ -147,7 +147,7 @@ export default function ErpDatabaseViewer() {
               <div className="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-base font-extrabold text-blue-300">
+                    <span className="font-mono text-base font-semibold text-blue-300">
                       {po.poNumber}
                     </span>
                     <span className="text-xs px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold">
@@ -165,7 +165,7 @@ export default function ErpDatabaseViewer() {
               <div className="p-4">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="border-b border-slate-200 text-[11px] uppercase text-slate-500 font-extrabold">
+                    <tr className="border-b border-slate-200 text-[0.6875rem] text-slate-500 font-semibold">
                       <th className="pb-2">SKU</th>
                       <th className="pb-2">Nomenklatura</th>
                       <th className="pb-2 text-right">Sifariş</th>
@@ -184,7 +184,7 @@ export default function ErpDatabaseViewer() {
                         <td className="py-2.5 text-right font-mono text-slate-700">
                           {item.orderedQty.toLocaleString("en-US")} {item.unit}
                         </td>
-                        <td className="py-2.5 text-right font-mono font-extrabold text-emerald-700">
+                        <td className="py-2.5 text-right font-mono font-semibold text-emerald-700">
                           {item.contractedUnitPrice.toFixed(2)} {po.currency}/
                           {item.unit}
                         </td>
@@ -208,7 +208,7 @@ export default function ErpDatabaseViewer() {
               <div className="bg-slate-800 text-white px-5 py-4 flex items-center justify-between">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-base font-extrabold text-emerald-300">
+                    <span className="font-mono text-base font-semibold text-emerald-300">
                       {grn.grnNumber}
                     </span>
                     <span className="text-xs font-mono bg-white/10 px-2 py-0.5 rounded">
@@ -243,7 +243,7 @@ export default function ErpDatabaseViewer() {
                           </span>
                           {item.erpName}
                         </span>
-                        <span className="font-mono font-extrabold">
+                        <span className="font-mono font-semibold">
                           Qəbul:{" "}
                           <strong
                             className={
@@ -286,7 +286,7 @@ export default function ErpDatabaseViewer() {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-slate-100 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
+                <tr className="bg-slate-100 border-b border-slate-200 text-[0.6875rem] font-semibold text-slate-600">
                   <th className="py-3.5 px-4">SKU Kodu</th>
                   <th className="py-3.5 px-4">ERP Nomenklatura Adı</th>
                   <th className="py-3.5 px-4">Baza Vahidi</th>
@@ -298,7 +298,7 @@ export default function ErpDatabaseViewer() {
               <tbody className="divide-y divide-slate-200 text-xs">
                 {filteredSkus.map((sku) => (
                   <tr key={sku.skuCode} className="hover:bg-slate-50">
-                    <td className="py-3.5 px-4 font-mono font-extrabold text-blue-700">
+                    <td className="py-3.5 px-4 font-mono font-semibold text-blue-700">
                       {sku.skuCode}
                     </td>
                     <td className="py-3.5 px-4 font-bold text-slate-900">
@@ -340,7 +340,7 @@ export default function ErpDatabaseViewer() {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-slate-100 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
+                <tr className="bg-slate-100 border-b border-slate-200 text-[0.6875rem] font-semibold text-slate-600">
                   <th className="py-3.5 px-4">Faktura №</th>
                   <th className="py-3.5 px-4">Təchizatçı</th>
                   <th className="py-3.5 px-4">VÖEN</th>
@@ -353,7 +353,7 @@ export default function ErpDatabaseViewer() {
               <tbody className="divide-y divide-slate-200 text-xs">
                 {HISTORICAL_INVOICES.map((h) => (
                   <tr key={h.invoiceNumber} className="hover:bg-slate-50">
-                    <td className="py-3.5 px-4 font-mono font-extrabold text-slate-900">
+                    <td className="py-3.5 px-4 font-mono font-semibold text-slate-900">
                       {h.invoiceNumber}
                     </td>
                     <td className="py-3.5 px-4 font-bold text-slate-800">
@@ -371,7 +371,7 @@ export default function ErpDatabaseViewer() {
                     <td className="py-3.5 px-4 font-mono text-blue-700 font-semibold">
                       {h.erpDocNumber}
                     </td>
-                    <td className="py-3.5 px-4 text-right font-mono font-extrabold text-slate-900">
+                    <td className="py-3.5 px-4 text-right font-mono font-semibold text-slate-900">
                       {h.totalAmountAzn.toLocaleString("en-US", {
                         minimumFractionDigits: 2,
                       })}{" "}

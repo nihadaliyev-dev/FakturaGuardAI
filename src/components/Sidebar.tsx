@@ -7,9 +7,6 @@ import {
   BarChart3,
   Database,
   Microscope,
-  CheckCircle2,
-  Lock,
-  Cpu,
   Factory,
 } from "lucide-react";
 import type { AppTab } from "@/types/invoice";
@@ -21,96 +18,95 @@ interface SidebarProps {
   auditedCount: number;
 }
 
+export interface NavItem {
+  id: AppTab;
+  label: string;
+  subtitle: string;
+  icon: React.ComponentType<{ className?: string }>;
+  badge?: string;
+}
+
+export const NAV_ITEMS: NavItem[] = [
+  {
+    id: "audit",
+    label: "Faktura emalı",
+    subtitle: "3-tərəfli audit və üzləşdirmə",
+    icon: FileSearch,
+  },
+  {
+    id: "analytics",
+    label: "CFO analitika",
+    subtitle: "ROI, qənaət və STP göstəriciləri",
+    icon: BarChart3,
+  },
+  {
+    id: "proof",
+    label: "Niyə OCR deyil?",
+    subtitle: "İki alqoritm, bir sətir, canlı",
+    icon: Microscope,
+    badge: "Sübut",
+  },
+  {
+    id: "erp",
+    label: "ERP baza",
+    subtitle: "Sifarişlər, anbar aktları, kataloq",
+    icon: Database,
+    badge: "16 SKU",
+  },
+];
+
 export default function Sidebar({
   activeTab,
   onSelectTab,
   blockedLeakageTotalAzn,
   auditedCount,
 }: SidebarProps) {
-  const navItems: {
-    id: AppTab;
-    label: string;
-    subtitle: string;
-    icon: React.ComponentType<{ className?: string }>;
-    badge?: string;
-  }[] = [
-    {
-      id: "audit",
-      label: "Faktura Emalı",
-      subtitle: "3-Tərəfli AI Audit & Üzləşdirmə",
-      icon: FileSearch,
-      badge: "Canlı",
-    },
-    {
-      id: "analytics",
-      label: "CFO Analitika",
-      subtitle: "ROI, Qənaət və STP Metrikaları",
-      icon: BarChart3,
-    },
-    {
-      id: "proof",
-      label: "Niyə OCR deyil?",
-      subtitle: "Canlı yan-yana müqayisə sübutu",
-      icon: Microscope,
-      badge: "Sübut",
-    },
-    {
-      id: "erp",
-      label: "ERP Baza",
-      subtitle: "PO / Anbar Aktları / SKU Kataloq",
-      icon: Database,
-      badge: "16 SKU",
-    },
-  ];
+  const navItems = NAV_ITEMS;
+
+  const shieldLit = blockedLeakageTotalAzn > 0;
 
   return (
-    <aside className="w-72 shrink-0 bg-navy-900 text-white flex flex-col justify-between min-h-screen border-r border-slate-800 select-none">
+    <aside className="hidden lg:flex w-[17.5rem] shrink-0 bg-navy-900 chassis-grid text-white flex-col justify-between sticky top-0 h-screen overflow-y-auto border-r border-black/40 select-none">
       <div>
-        {/* Brand Header */}
-        <div className="px-6 py-6 border-b border-white/10">
-          <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-500 to-emerald-400 flex items-center justify-center shadow-lg shadow-blue-500/25 shrink-0">
-              <ShieldCheck className="w-6 h-6 text-navy-950 stroke-[2.5]" />
+        {/* Instrument plate */}
+        <div className="px-5 py-5 border-b border-white/[0.07]">
+          <div className="flex items-center gap-3">
+            <div className="relative w-10 h-10 rounded bg-navy-800 ring-1 ring-white/10 flex items-center justify-center shrink-0 shadow-seated">
+              <ShieldCheck className="w-5 h-5 text-blue-300" />
+              <span className="absolute -right-0.5 -top-0.5 w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(58,154,105,0.9)]" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xl font-extrabold tracking-tight text-white">
-                  FakturaGuard
-                </span>
-                <span className="px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider rounded bg-blue-500/20 text-blue-300 border border-blue-400/30">
+            <div className="min-w-0">
+              <div className="text-[1.0625rem] font-semibold tracking-[-0.01em] text-white leading-none">
+                FakturaGuard
+                <span className="ml-1.5 font-mono text-[0.6875rem] font-medium text-blue-300/90 align-middle">
                   AI
                 </span>
               </div>
-              <p className="text-xs text-slate-400 font-medium mt-0.5">
-                Avtonom Satınalma Auditi
+              <p className="text-[0.6875rem] text-slate-400 mt-1.5 leading-none">
+                Avtonom satınalma auditi
               </p>
             </div>
           </div>
         </div>
 
-        {/* Factory Context Pill */}
-        <div className="px-4 pt-5 pb-2">
-          <div className="rounded-xl bg-navy-800/90 border border-white/10 p-3.5">
-            <div className="flex items-center gap-2.5">
-              <Factory className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-                Aktiv Müəssisə
-              </span>
+        {/* Which plant this instrument is wired into */}
+        <div className="px-5 pt-4">
+          <div className="rounded border border-white/[0.07] bg-navy-800/70 px-3.5 py-3">
+            <div className="flex items-center gap-2 text-[0.6875rem] text-slate-400">
+              <Factory className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+              Aktiv müəssisə
             </div>
-            <p className="text-sm font-bold text-white mt-1 leading-snug">
+            <p className="text-[0.8125rem] font-semibold text-white mt-1.5 leading-snug">
               AzərSənaye İstehsalat MMC
             </p>
-            <p className="text-xs text-slate-400 font-mono mt-0.5">
-              VÖEN: 1300492811 • Sumqayıt STP
+            <p className="text-[0.6875rem] text-slate-400 font-mono mt-1">
+              VÖEN 1300492811 · Sumqayıt STP
             </p>
           </div>
         </div>
 
-        {/* Navigation Links */}
-        <nav className="px-3 py-4 space-y-1.5">
-          <div className="px-3 pb-1.5 text-[11px] font-bold uppercase tracking-widest text-slate-400">
-            Əsas Modullar
-          </div>
+        {/* Modules */}
+        <nav className="px-3 pt-4 space-y-0.5">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
@@ -119,83 +115,105 @@ export default function Sidebar({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectTab(item.id)}
-                className={`w-full text-left px-3.5 py-3.5 rounded-xl transition-all flex items-start gap-3.5 group ${
+                aria-current={isActive ? "page" : undefined}
+                className={`relative w-full text-left pl-4 pr-3 py-3 rounded transition-colors duration-150 flex items-start gap-3 group ${
                   isActive
-                    ? "bg-blue-600 text-white shadow-lg shadow-blue-600/30 ring-1 ring-blue-400/40"
-                    : "text-slate-300 hover:bg-white/5 hover:text-white"
+                    ? "bg-white/[0.07] text-white"
+                    : "text-slate-300 hover:bg-white/[0.035] hover:text-white"
                 }`}
               >
-                <Icon
-                  className={`w-5 h-5 mt-0.5 shrink-0 ${
+                {/* A lit edge marks the selected module: a seated indicator on
+                    the chassis, not a floating pill. */}
+                <span
+                  className={`absolute left-0 top-2 bottom-2 w-[3px] rounded-full transition-all duration-200 ${
                     isActive
-                      ? "text-white"
-                      : "text-slate-400 group-hover:text-blue-400"
+                      ? "bg-blue-400 shadow-[0_0_10px_rgba(46,153,173,0.7)]"
+                      : "bg-transparent"
                   }`}
                 />
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[15px] font-bold tracking-tight truncate">
+                <Icon
+                  className={`w-[1.125rem] h-[1.125rem] mt-px shrink-0 transition-colors ${
+                    isActive
+                      ? "text-blue-300"
+                      : "text-slate-500 group-hover:text-slate-300"
+                  }`}
+                />
+                <span className="flex-1 min-w-0">
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="text-[0.875rem] font-medium tracking-[-0.005em] truncate">
                       {item.label}
                     </span>
                     {item.badge && (
                       <span
-                        className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                        className={`font-mono text-[0.625rem] px-1.5 py-px rounded-sm border ${
                           isActive
-                            ? "bg-white/20 text-white"
-                            : "bg-slate-800 text-slate-300 border border-slate-700"
+                            ? "border-blue-400/40 text-blue-200 bg-blue-400/10"
+                            : "border-white/10 text-slate-400"
                         }`}
                       >
                         {item.badge}
                       </span>
                     )}
-                  </div>
-                  <p
-                    className={`text-xs mt-0.5 truncate ${
-                      isActive ? "text-blue-100" : "text-slate-400"
+                  </span>
+                  <span
+                    className={`block text-[0.6875rem] mt-1 truncate ${
+                      isActive ? "text-slate-400" : "text-slate-500"
                     }`}
                   >
                     {item.subtitle}
-                  </p>
-                </div>
+                  </span>
+                </span>
               </button>
             );
           })}
         </nav>
       </div>
 
-      {/* Bottom Live Shield Telemetry */}
-      <div className="p-4 border-t border-white/10 space-y-3">
-        <div className="rounded-xl bg-gradient-to-b from-rose-950/70 to-navy-800 border border-rose-500/30 p-3.5">
-          <div className="flex items-center justify-between text-xs font-semibold text-rose-300">
-            <span className="flex items-center gap-1.5">
-              <Lock className="w-3.5 h-3.5" />
-              Qorunan Vəsait (Qalxan)
+      {/* Readout: money the shield kept inside the company this session */}
+      <div className="p-3.5 border-t border-white/[0.07]">
+        <div className="rounded border border-white/[0.07] bg-navy-950/60 px-3.5 py-3 shadow-seated">
+          <div className="flex items-center justify-between">
+            <span className="text-[0.6875rem] text-slate-400">
+              Bloklanan vəsait
             </span>
-            <span className="font-mono text-[11px] bg-rose-500/20 px-1.5 py-0.5 rounded text-rose-200">
+            <span className="flex items-center gap-1.5 font-mono text-[0.625rem] text-slate-400">
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  shieldLit
+                    ? "bg-rose-400 shadow-[0_0_6px_rgba(212,87,60,0.9)]"
+                    : "bg-slate-600"
+                }`}
+              />
               {auditedCount} sənəd
             </span>
           </div>
-          <div className="text-xl font-extrabold text-white font-mono mt-1.5">
+
+          <div
+            key={blockedLeakageTotalAzn}
+            className="mt-1.5 font-mono text-[1.5rem] font-semibold leading-none text-white animate-readout"
+          >
             {blockedLeakageTotalAzn.toLocaleString("en-US", {
               minimumFractionDigits: 2,
               maximumFractionDigits: 2,
-            })}{" "}
-            <span className="text-sm font-bold text-rose-300">AZN</span>
+            })}
+            <span className="ml-1.5 text-[0.75rem] font-medium text-slate-400">
+              AZN
+            </span>
           </div>
-          <p className="text-[11px] text-slate-300 mt-1">
-            Qiymət şişirtməsi və anbar kəsirləri bloklandı
+
+          <p className="text-[0.6875rem] text-slate-500 mt-2 leading-relaxed">
+            {shieldLit
+              ? "Qiymət şişirtməsi, anbar kəsiri və dublikatlar ödənişdən çıxarıldı."
+              : "Hələ sızma tutulmayıb. Faktura emalı bölməsindən audit başladın."}
           </p>
         </div>
 
-        <div className="px-2 py-1 flex items-center justify-between text-xs text-slate-400">
-          <span className="flex items-center gap-1.5 font-medium text-emerald-400">
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            Riyazi Qalxan Aktivdir
+        <div className="mt-2.5 flex items-center justify-between px-1 text-[0.625rem] text-slate-500 font-mono">
+          <span className="flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse-lamp" />
+            Riyazi qalxan aktiv
           </span>
-          <span className="flex items-center gap-1 font-mono text-[11px]">
-            <Cpu className="w-3.5 h-3.5 text-slate-400" />
-            v2.4
-          </span>
+          <span>mühərrik 1.1.0</span>
         </div>
       </div>
     </aside>

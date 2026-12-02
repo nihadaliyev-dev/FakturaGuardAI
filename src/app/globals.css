@@ -4,33 +4,130 @@
 
 @layer base {
   :root {
-    --foreground-rgb: 15, 23, 42;
-    --background-rgb: 248, 250, 252;
+    --surface: 244 246 244; /* inspection surface */
+    --ink: 24 33 31;
+    --hairline: 213 219 217;
+    --chassis: 8 26 31;
+  }
+
+  html {
+    scroll-behavior: smooth;
   }
 
   body {
-    color: rgb(var(--foreground-rgb));
-    background-color: rgb(var(--background-rgb));
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    color: rgb(var(--ink));
+    background-color: rgb(var(--surface));
     -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Every number in this product is a readout: amounts, VÖEN, SKU codes, match
+     scores, timestamps. Lock them to tabular figures so columns never jitter
+     while a slider moves or a sweep updates a total. */
+  .font-mono,
+  input[type="number"],
+  table td,
+  table th {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1, "zero" 1;
+  }
+
+  /* One visible focus treatment across the whole product, on the chassis and on
+     the inspection surface alike. */
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid #2e99ad;
+    outline-offset: 2px;
+    border-radius: 2px;
   }
 }
 
-/* Custom crisp scrollbar for projector readability */
+@layer components {
+  /* The trace rail's scan line. Masked to the rail so it reads as an instrument
+     sweeping the document, not as a loading shimmer on a card. */
+  .scan-rail {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .scan-rail::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(46, 153, 173, 0) 35%,
+      rgba(46, 153, 173, 0.22) 50%,
+      rgba(46, 153, 173, 0) 65%,
+      transparent 100%
+    );
+    animation: sweep 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+
+  /* Hairline grid etched into the chassis — the texture of a machined panel.
+     Decoration earns its place here by separating the housing from the lit
+     surface it holds. */
+  .chassis-grid {
+    background-image: linear-gradient(
+        rgba(255, 255, 255, 0.025) 1px,
+        transparent 1px
+      ),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+    background-size: 28px 28px;
+  }
+
+  /* Ledger ruling for data tables: accounting paper, not card chrome. */
+  .ledger tbody tr {
+    border-bottom: 1px solid rgb(var(--hairline));
+  }
+
+  .ledger tbody tr:last-child {
+    border-bottom: 0;
+  }
+}
+
+/* Scrollbars read as part of the chassis, legible from the back of a room. */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #f1f5f9;
+  background: #e8ecea;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: #b4bebc;
+  border: 2px solid #e8ecea;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #8a9896;
+}
+
+::selection {
+  background: #0c6479;
+  color: #ffffff;
+}
+
+/* Motion answers an action or marks a single orchestrated moment. If the viewer
+   has asked for less, every state still changes — instantly. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .scan-rail::after {
+    display: none;
+  }
 }

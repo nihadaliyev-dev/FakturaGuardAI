@@ -9,13 +9,13 @@ import {
   CheckCircle2,
   ShieldAlert,
 } from "lucide-react";
-import Sidebar from "@/components/Sidebar";
+import Sidebar, { NAV_ITEMS } from "@/components/Sidebar";
 import UploadZone from "@/components/UploadZone";
 import AgentReasoningTrace from "@/components/AgentReasoningTrace";
 import SplitScreenReviewer from "@/components/SplitScreenReviewer";
 import DisputeModal from "@/components/DisputeModal";
 import ErpExportModal from "@/components/ErpExportModal";
-import CfoDashboard from "@/components/CfoDashboard";
+import CfoDashboard, { BASELINE_HISTORY } from "@/components/CfoDashboard";
 import OcrComparison from "@/components/OcrComparison";
 import ErpDatabaseViewer from "@/components/ErpDatabaseViewer";
 import type { SampleScenarioId } from "@/data/sampleInvoices";
@@ -230,10 +230,15 @@ export default function HomePage() {
     setSubstitutionNotice(null);
   };
 
-  const blockedLeakageTotalAzn =
-    14820.0 +
-    sessionHistory.reduce((sum, item) => sum + item.leakageBlockedAzn, 0);
-  const auditedCount = 142 + sessionHistory.length;
+  // Counted from the same rows the CFO panel lists, so the chassis readout and
+  // the dashboard can never disagree. The old `14820 + ...` / `142 + ...`
+  // constants had no basis in anything the engine produced.
+  const allAuditedRows = [...sessionHistory, ...BASELINE_HISTORY];
+  const blockedLeakageTotalAzn = allAuditedRows.reduce(
+    (sum, item) => sum + item.leakageBlockedAzn,
+    0
+  );
+  const auditedCount = allAuditedRows.length;
 
   return (
     <div className="flex min-h-screen bg-slate-50">
@@ -245,88 +250,125 @@ export default function HomePage() {
       />
 
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Enterprise Header Bar */}
-        <header className="min-h-20 py-3 bg-white border-b border-slate-200 px-6 lg:px-8 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-30 shadow-sm">
-          <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-navy-900 text-white flex items-center justify-center shadow-sm">
-              <Building2 className="w-5 h-5 text-blue-400" />
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-lg font-extrabold text-slate-900 tracking-tight">
-                  AzərSənaye İstehsalat MMC
-                </h1>
-                <span className="px-2.5 py-0.5 text-xs font-bold rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
-                  1C:Mühasibatlıq 8.3 • SAP S/4HANA
-                </span>
-              </div>
-              <p className="text-xs text-slate-500 font-medium mt-0.5">
-                Avtonom Kreditor Borcları (AP), Anbar və Satınalma Auditi Sistemi
+        {/* Instrument bar: the chassis continues across the top, so the
+            workspace below reads as the lit surface being inspected. The bar
+            and the narrow-screen module strip stick together as one housing. */}
+        <div className="sticky top-0 z-30">
+          <header className="bg-navy-900 chassis-grid border-b border-black/40 px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <Building2 className="w-4 h-4 text-slate-500 shrink-0" />
+            <div className="min-w-0">
+              <h1 className="text-[0.875rem] font-medium text-white truncate">
+                AzərSənaye İstehsalat MMC
+              </h1>
+              <p className="font-mono text-[0.625rem] text-slate-500 mt-0.5">
+                1C:Mühasibatlıq 8.3 · SAP S/4HANA · Logo Tiger
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {/* Mode Toggle: Live AI API vs Demo Fast Mode */}
-            <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+            {/* Which engine reads the document */}
+            <div
+              role="group"
+              aria-label="Emal rejimi"
+              className="flex items-center gap-0.5 p-0.5 rounded bg-black/30 border border-white/[0.07]"
+            >
               <button
                 type="button"
                 onClick={() => setMode("live")}
-                className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-extrabold transition-all ${
+                aria-pressed={mode === "live"}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-sm text-[0.75rem] font-medium transition-colors ${
                   mode === "live"
-                    ? "bg-navy-900 text-white shadow-sm"
-                    : "text-slate-600 hover:text-slate-900"
+                    ? "bg-blue-600 text-white"
+                    : "text-slate-400 hover:text-white"
                 }`}
               >
-                <Sparkles className="w-3.5 h-3.5 text-blue-400" />
-                Canlı AI API
+                <Sparkles className="w-3.5 h-3.5" />
+                Canlı AI
               </button>
               <button
                 type="button"
                 onClick={() => setMode("demo")}
-                className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-extrabold transition-all ${
+                aria-pressed={mode === "demo"}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-sm text-[0.75rem] font-medium transition-colors ${
                   mode === "demo"
-                    ? "bg-emerald-600 text-white shadow-sm"
-                    : "text-slate-600 hover:text-slate-900"
+                    ? "bg-emerald-600 text-white"
+                    : "text-slate-400 hover:text-white"
                 }`}
               >
                 <Zap className="w-3.5 h-3.5" />
-                Demo Sürətli Rejim
+                Demo
               </button>
             </div>
 
-            {/* API Status Indicator */}
-            <div
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-bold ${
-                mode === "live" && apiStatus.configured
-                  ? "bg-blue-50 border-blue-200 text-blue-900"
-                  : mode === "live" && !apiStatus.configured
-                  ? "bg-amber-50 border-amber-200 text-amber-900"
-                  : "bg-emerald-50 border-emerald-200 text-emerald-900"
-              }`}
-            >
+            {/* Status lamp: what will actually read the next document */}
+            <div className="flex items-center gap-2 font-mono text-[0.6875rem] text-slate-400">
               {mode === "live" && apiStatus.configured ? (
                 <>
-                  <Wifi className="w-4 h-4 text-blue-600" />
-                  <span>API Aktiv: {apiStatus.modelName}</span>
+                  <span className="w-1.5 h-1.5 rounded-full bg-blue-400 shadow-[0_0_6px_rgba(46,153,173,0.9)]" />
+                  <Wifi className="w-3.5 h-3.5 text-slate-500" />
+                  <span className="text-slate-300">{apiStatus.modelName}</span>
                 </>
               ) : mode === "live" && !apiStatus.configured ? (
                 <>
-                  <ShieldAlert className="w-4 h-4 text-amber-600" />
-                  <span>API Açar Yoxdur → Avto-Demo Qorunması</span>
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shadow-[0_0_6px_rgba(220,140,28,0.9)]" />
+                  <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
+                  <span className="text-amber-200">
+                    API açarı yoxdur — demo mühərriki işləyəcək
+                  </span>
                 </>
               ) : (
                 <>
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                  <span>Səhnə Rejimi Aktiv (Sıfır Gecikmə)</span>
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(58,154,105,0.9)]" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-slate-500" />
+                  <span className="text-slate-300">
+                    Deterministik demo mühərriki
+                  </span>
                 </>
               )}
             </div>
           </div>
         </header>
 
+        {/* Below lg the chassis rail does not fit, so the modules move into a
+            scrollable strip that stays part of the same housing. */}
+          <nav
+            aria-label="Modullar"
+            className="lg:hidden bg-navy-900 border-b border-black/40 overflow-x-auto"
+          >
+          <div className="flex items-stretch min-w-max">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  aria-current={isActive ? "page" : undefined}
+                  className={`relative flex items-center gap-2 px-4 py-3 text-[0.8125rem] font-medium whitespace-nowrap transition-colors ${
+                    isActive
+                      ? "text-white"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  {item.label}
+                  <span
+                    className={`absolute left-3 right-3 bottom-0 h-[2px] rounded-full ${
+                      isActive ? "bg-blue-400" : "bg-transparent"
+                    }`}
+                  />
+                </button>
+              );
+            })}
+          </div>
+          </nav>
+        </div>
+
         {/* Main Content Workspace */}
-        <main className="flex-1 p-6 lg:p-8 max-w-[1600px] w-full mx-auto space-y-6">
+        <main className="flex-1 px-4 py-5 sm:px-6 lg:px-8 lg:py-7 max-w-[1600px] w-full mx-auto space-y-5">
           {activeTab === "audit" && (
             <>
               {(isAnalyzing || auditResult) && (
@@ -349,7 +391,7 @@ export default function HomePage() {
                 <div className="rounded-xl border-2 border-amber-400 bg-amber-50 px-5 py-4 flex items-start gap-3.5">
                   <ShieldAlert className="w-6 h-6 text-amber-600 shrink-0 mt-0.5" />
                   <div>
-                    <h4 className="text-sm font-extrabold text-amber-950">
+                    <h4 className="text-sm font-semibold text-amber-950">
                       Diqqət: Bu nəticə yüklədiyiniz sənədə aid DEYİL
                     </h4>
                     <p className="text-xs text-amber-900 mt-1 leading-relaxed">

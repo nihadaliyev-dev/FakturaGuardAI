@@ -289,21 +289,39 @@ export const SAMPLE_YELLOW_INVOICE: ExtractedInvoice = {
 export const SAMPLE_SCENARIOS: SampleScenario[] = [
   {
     id: "sample-clean",
-    badge: "YAŞIL NÜMUNƏ • 100% UYĞUN",
-    buttonTitle: "Nümunə 1: Standart Zavod Fakturası (Təmiz)",
+    badge: "Təsdiq gözlənilir",
+    buttonTitle: "Təmiz zavod fakturası",
     buttonSubtitle:
-      "INV-2026-0841 • Bakı Metal Təchizat MMC • 6 sətir • PO-2026-101 ilə tam uyğun",
+      "Altı sətrin hamısı PO-2026-101 və anbar aktı ilə üst-üstə düşür. Agent insan müdaxiləsi olmadan 1C-yə göndərməlidir.",
     expectedOutcome: "GREEN",
     invoice: SAMPLE_CLEAN_INVOICE,
   },
   {
     id: "sample-trap",
-    badge: "QIRMIZI TƏLƏ • CANLI DEMO ULDUZU",
-    buttonTitle: "Nümunə 2: Tələ Faktura (Qiymət + Anbar Xətası)",
+    badge: "Blok gözlənilir",
+    buttonTitle: "Tələ: qiymət şişirtməsi və anbar kəsiri",
     buttonSubtitle:
-      "INV-2026-0912 • AvroTexnika Supply LLC • RU/EN çevrilmə + 1,490 AZN sızma riski",
+      "Rus dilli sətir, kanistr vahidi, müqavilədən 25 AZN baha rulman və anbara çatmayan 200 bolt. Sızma: 1,490 AZN.",
     expectedOutcome: "RED",
     invoice: SAMPLE_TRAP_INVOICE,
+  },
+  {
+    id: "sample-yellow",
+    badge: "Mühasib yoxlaması gözlənilir",
+    buttonTitle: "Kataloqda olmayan mal",
+    buttonSubtitle:
+      "Əlyazma qeydli skan. Bir sətir kataloqda tapılmır — agent təxmin etmir, mühasibə ötürür.",
+    expectedOutcome: "YELLOW",
+    invoice: SAMPLE_YELLOW_INVOICE,
+  },
+  {
+    id: "sample-duplicate",
+    badge: "Blok gözlənilir",
+    buttonTitle: "Təkrar ödəniş cəhdi",
+    buttonSubtitle:
+      "INV-2026-0833 noyabrın 20-də artıq ödənilib. Ödənilmiş fakturalar reyestri ilə üzləşdirmə ikinci ödənişi dayandırır.",
+    expectedOutcome: "RED",
+    invoice: SAMPLE_DUPLICATE_INVOICE,
   },
 ];
 
