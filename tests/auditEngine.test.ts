@@ -16,7 +16,19 @@ import {
   resolveConversion,
   resolveSku,
   matchSku,
+  summarizeLeakageByCategory,
 } from "@/lib/auditEngine";
+import { computeRoi, DEFAULT_ROI_ASSUMPTIONS } from "@/lib/roiModel";
+import { naiveOcrMatch, naiveBlobConversion } from "@/lib/ocrBaseline";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  buildAuditTrail,
+  generate1CXml,
+  generateExcelCsv,
+  generateSapOdooPayload,
+  AUDIT_ENGINE_VERSION,
+} from "@/lib/erpExporters";
 import {
   SAMPLE_CLEAN_INVOICE,
   SAMPLE_TRAP_INVOICE,
@@ -525,5 +537,250 @@ describe("agent reasoning trace", () => {
   it("ends in success for a clean invoice", () => {
     const r = runDeterministicAudit(clone(SAMPLE_CLEAN_INVOICE));
     assert.equal(r.reasoningSteps.at(-1)?.status, "success");
+  });
+});
+
+// --------------------------------------------------------------------------
+// Exported documents must carry a traceable audit journal: an auditor opening
+// the 1C posting a year later has to see why payment was approved or blocked.
+// --------------------------------------------------------------------------
+
+describe("export audit trail", () => {
+  it("records every executed rule, document- and line-scoped", () => {
+    const r = runDeterministicAudit(clone(SAMPLE_TRAP_INVOICE));
+    const trail = buildAuditTrail(r);
+    const codes = new Set(trail.map((e) => e.ruleCode));
+    for (const code of ["R0-EXTRACT", "R2-DUPLICATE", "R1-MATH", "R3/R4-3WAY", "R5-SKU", "R8-DECISION"]) {
+      assert.ok(codes.has(code), `missing rule ${code}`);
+    }
+    // one SKU verdict per supplier line, no more, no less
+    assert.equal(
+      trail.filter((e) => e.ruleCode === "R5-SKU").length,
+      r.auditedLines.length
+    );
+    assert.equal(trail.at(0)?.ruleCode, "R0-EXTRACT");
+    assert.equal(trail.at(-1)?.ruleCode, "R8-DECISION");
+  });
+
+  it("marks the price and quantity rules FAIL on the trap invoice with the exact impacts", () => {
+    const r = runDeterministicAudit(clone(SAMPLE_TRAP_INVOICE));
+    const trail = buildAuditTrail(r);
+    const failures = trail.filter((e) => e.result === "FAIL");
+    assert.ok(failures.length >= 2, "trap must fail at least price + quantity");
+    const price = trail.find((e) => e.ruleCode === "R3-PRICE" && e.result === "FAIL");
+    const qty = trail.find((e) => e.ruleCode === "R4-QTY" && e.result === "FAIL");
+    assert.equal(price?.impactAzn, 1250);
+    assert.equal(qty?.impactAzn, 240);
+  });
+
+  it("passes every rule on the clean invoice", () => {
+    const r = runDeterministicAudit(clone(SAMPLE_CLEAN_INVOICE));
+    const trail = buildAuditTrail(r);
+    assert.equal(trail.filter((e) => e.result === "FAIL").length, 0);
+    assert.equal(trail.at(-1)?.result, "PASS");
+  });
+
+  it("embeds the journal and engine version into the 1C XML", () => {
+    const r = runDeterministicAudit(clone(SAMPLE_TRAP_INVOICE));
+    const xml = generate1CXml(r);
+    assert.ok(xml.includes(AUDIT_ENGINE_VERSION), "engine version must be stamped");
+    assert.ok(xml.includes("<AuditJurnalı"), "journal element missing");
+    assert.ok(xml.includes('kod="R8-DECISION"'), "decision rule missing from XML");
+    // the XML must stay well-formed: no raw angle brackets leaking from details
+    const bodies = xml.match(/<Təfərrüat>[\s\S]*?<\/Təfərrüat>/g) ?? [];
+    assert.ok(bodies.length > 0);
+    for (const b of bodies) {
+      assert.equal(b.slice("<Təfərrüat>".length, -"</Təfərrüat>".length).includes("<"), false);
+    }
+  });
+
+  it("ships the journal and SKU match evidence in the SAP payload", () => {
+    const r = runDeterministicAudit(clone(SAMPLE_TRAP_INVOICE));
+    const payload = generateSapOdooPayload(r);
+    assert.equal(payload.auditMetadata.auditEngineVersion, AUDIT_ENGINE_VERSION);
+    assert.ok(payload.auditTrail.length >= 6);
+    assert.ok(payload.ledgerPostings.every((p) => "skuMatchScore" in p));
+  });
+
+  it("keeps the CSV rectangular after adding the SKU match columns", () => {
+    const r = runDeterministicAudit(clone(SAMPLE_TRAP_INVOICE));
+    const csv = generateExcelCsv(r);
+    assert.ok(csv.startsWith("\uFEFF"), "Excel needs the UTF-8 BOM");
+    const rows = csv.slice(1).split("\r\n");
+    const countCells = (row: string) => {
+      let cells = 1;
+      let inQuotes = false;
+      for (const ch of row) {
+        if (ch === '"') inQuotes = !inQuotes;
+        else if (ch === "," && !inQuotes) cells += 1;
+      }
+      return cells;
+    };
+    const width = countCells(rows[0]);
+    assert.equal(width, 24);
+    for (const row of rows.slice(1)) {
+      assert.equal(countCells(row), width);
+    }
+    assert.ok(rows[0].includes("SKU_Uygunluq_Bali"));
+  });
+});
+
+// --------------------------------------------------------------------------
+// CFO analytics: the leakage split must reconcile to the engine's own total,
+// and the ROI model must be reproducible from its published formulas.
+// --------------------------------------------------------------------------
+
+describe("leakage breakdown by root cause", () => {
+  it("sums back to totalLeakageBlockedAzn on the trap invoice", () => {
+    const r = runDeterministicAudit(clone(SAMPLE_TRAP_INVOICE));
+    const b = summarizeLeakageByCategory(r);
+    const sum = b.priceOverchargeAzn + b.qtyShortageAzn + b.duplicateAzn + b.mathVatAzn;
+    assert.equal(sum, r.totalLeakageBlockedAzn);
+    assert.equal(b.priceOverchargeAzn, 1250);
+    assert.equal(b.qtyShortageAzn, 240);
+    assert.equal(b.duplicateAzn, 0);
+  });
+
+  it("books the whole duplicate invoice to the duplicate bucket", () => {
+    const r = runDeterministicAudit(clone(SAMPLE_DUPLICATE_INVOICE));
+    const b = summarizeLeakageByCategory(r);
+    assert.equal(b.duplicateAzn, r.totalLeakageBlockedAzn);
+    assert.equal(b.priceOverchargeAzn + b.qtyShortageAzn + b.mathVatAzn, 0);
+  });
+
+  it("is all zeroes for a clean invoice", () => {
+    const r = runDeterministicAudit(clone(SAMPLE_CLEAN_INVOICE));
+    assert.deepEqual(summarizeLeakageByCategory(r), {
+      priceOverchargeAzn: 0,
+      qtyShortageAzn: 0,
+      duplicateAzn: 0,
+      mathVatAzn: 0,
+    });
+  });
+});
+
+describe("ROI model", () => {
+  it("reproduces its own published formulas", () => {
+    const a = { ...DEFAULT_ROI_ASSUMPTIONS, stpRatePct: 80 };
+    const r = computeRoi(a);
+    // 0.8 x 0.5 + 0.2 x 6 = 1.6
+    assert.equal(r.blendedMinutesPerInvoice, 1.6);
+    // 850 x (25 - 1.6) / 60
+    assert.equal(r.hoursSavedPerMonth, 331.5);
+    assert.equal(r.laborSavingPerMonthAzn, 331.5 * 14);
+    // 850 x 8500 x 2.4% x 72%
+    assert.equal(r.recoveredLeakagePerMonthAzn, 124848);
+    assert.equal(
+      r.grossBenefitPerMonthAzn,
+      r.laborSavingPerMonthAzn + r.recoveredLeakagePerMonthAzn
+    );
+    assert.equal(
+      r.netBenefitPerMonthAzn,
+      r.grossBenefitPerMonthAzn - a.platformCostPerMonthAzn
+    );
+    assert.equal(r.netBenefitPerYearAzn, r.netBenefitPerMonthAzn * 12);
+  });
+
+  it("never claims a saving when the agent is slower than the accountant", () => {
+    const r = computeRoi({
+      ...DEFAULT_ROI_ASSUMPTIONS,
+      manualMinutesPerInvoice: 5,
+      stpRatePct: 0, // every invoice reviewed => 6 min residual > 5 min manual
+    });
+    assert.equal(r.hoursSavedPerMonth, 0);
+    assert.equal(r.laborSavingPerMonthAzn, 0);
+  });
+
+  it("reports a loss honestly when the platform costs more than it saves", () => {
+    const r = computeRoi({
+      ...DEFAULT_ROI_ASSUMPTIONS,
+      leakageRatePct: 0,
+      invoicesPerMonth: 50,
+      platformCostPerMonthAzn: 20000,
+    });
+    assert.ok(r.netBenefitPerMonthAzn < 0, "must be allowed to go negative");
+    assert.ok(r.roiMultiple < 1);
+  });
+
+  it("clamps out-of-range inputs instead of producing nonsense", () => {
+    const r = computeRoi({
+      ...DEFAULT_ROI_ASSUMPTIONS,
+      detectionRatePct: 480,
+      leakageRatePct: -5,
+      invoicesPerMonth: Number.NaN,
+    });
+    assert.equal(r.recoveredLeakagePerMonthAzn, 0); // leakage clamped to 0
+    assert.ok(Number.isFinite(r.netBenefitPerYearAzn));
+  });
+
+  it("gives zero detection no recovered leakage", () => {
+    const r = computeRoi({ ...DEFAULT_ROI_ASSUMPTIONS, detectionRatePct: 0 });
+    assert.equal(r.recoveredLeakagePerMonthAzn, 0);
+    assert.ok(r.theoreticalLeakageAzn > 0, "the leakage still exists, we just miss it");
+  });
+});
+
+// --------------------------------------------------------------------------
+// "Niyə OCR deyil?" screen: the naive baseline is a real algorithm, not a
+// strawman, and the contrasts shown on stage must stay true as data changes.
+// --------------------------------------------------------------------------
+
+describe("OCR baseline contrast (proof screen)", () => {
+  const probe = (
+    rawDescription: string,
+    rawUnit: string,
+    rawQuantity: number
+  ): ExtractedLineItem => ({
+    lineNumber: 1,
+    rawDescription,
+    rawQuantity,
+    rawUnit,
+    unitPrice: 1,
+    lineTotal: rawQuantity,
+    mappedSkuCode: null,
+    normalizedQty: rawQuantity,
+    normalizedUnit: rawUnit,
+    conversionFactor: 1,
+    conversionNote: null,
+    confidenceScore: 95,
+  });
+
+  const normalizedQtyOf = (line: ExtractedLineItem) => {
+    const m = matchSku(line);
+    return line.rawQuantity * resolveConversion(line, m?.sku ?? null).factor;
+  };
+
+  it("packaging trap: baseline inflates 2,000 to 200,000, the engine does not", () => {
+    const line = probe("Bolt M12x40 (Qutu 100 əd)", "ədəd", 2000);
+    const baseline = naiveBlobConversion(line, naiveOcrMatch(line).sku);
+    assert.equal(baseline.qty, 200000);
+    assert.equal(normalizedQtyOf(line), 2000);
+  });
+
+  it("wrong-SKU trap: baseline picks the bolt, the engine picks the nut", () => {
+    const line = probe("Qayka M12 DIN 934 (bolt M12x40 üçün)", "ədəd", 500);
+    assert.equal(naiveOcrMatch(line).sku?.skuCode, "SKU-4092");
+    assert.equal(matchSku(line)?.sku.skuCode, "SKU-4115");
+  });
+
+  it("OCR noise: baseline loses the line on a missing diacritic, the engine keeps it", () => {
+    const line = probe("Hidravlik Yag ISO 46 kanistr", "kanistr", 3);
+    assert.equal(naiveOcrMatch(line).sku, null);
+    assert.equal(matchSku(line)?.sku.skuCode, "SKU-2041");
+    assert.equal(normalizedQtyOf(line), 60); // 3 kanistr x 20 litr
+  });
+
+  it("agrees with the baseline on an easy, well-formed line", () => {
+    const line = probe("Масло гидравл. 20л канистр", "шт", 5);
+    assert.equal(naiveOcrMatch(line).sku?.skuCode, "SKU-2041");
+    assert.equal(matchSku(line)?.sku.skuCode, "SKU-2041");
+  });
+
+  it("is never wired into the audit path", () => {
+    const engineSource = readFileSync(
+      join(process.cwd(), "src", "lib", "auditEngine.ts"),
+      "utf8"
+    );
+    assert.equal(engineSource.includes("ocrBaseline"), false);
   });
 });

@@ -16,9 +16,13 @@ import SplitScreenReviewer from "@/components/SplitScreenReviewer";
 import DisputeModal from "@/components/DisputeModal";
 import ErpExportModal from "@/components/ErpExportModal";
 import CfoDashboard from "@/components/CfoDashboard";
+import OcrComparison from "@/components/OcrComparison";
 import ErpDatabaseViewer from "@/components/ErpDatabaseViewer";
 import type { SampleScenarioId } from "@/data/sampleInvoices";
-import { runDeterministicAudit } from "@/lib/auditEngine";
+import {
+  runDeterministicAudit,
+  summarizeLeakageByCategory,
+} from "@/lib/auditEngine";
 import type {
   AppTab,
   AuditResult,
@@ -105,6 +109,7 @@ export default function HomePage() {
       }),
       grandTotalAzn: result.mathSummary.calculatedGrandTotalAzn,
       leakageBlockedAzn: result.totalLeakageBlockedAzn,
+      leakageBreakdown: summarizeLeakageByCategory(result),
       status: result.status,
       lineCount: result.auditedLines.length,
     };
@@ -376,6 +381,8 @@ export default function HomePage() {
               onJumpToAudit={() => setActiveTab("audit")}
             />
           )}
+
+          {activeTab === "proof" && <OcrComparison />}
 
           {activeTab === "erp" && <ErpDatabaseViewer />}
         </main>

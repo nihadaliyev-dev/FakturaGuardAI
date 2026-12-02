@@ -1,4 +1,4 @@
-export type AppTab = "audit" | "analytics" | "erp";
+export type AppTab = "audit" | "analytics" | "proof" | "erp";
 
 export type ProcessingMode = "demo" | "live";
 
@@ -199,6 +199,17 @@ export interface AuditResult {
   reasoningSteps: AgentReasoningStep[];
 }
 
+/** One executed audit rule, recorded for traceability in exported ERP documents. */
+export interface AuditTrailEntry {
+  ruleCode: string;
+  ruleNameAz: string;
+  /** "Sənəd" for header-level rules, or "Sətir #3" for a line. */
+  scope: string;
+  result: "PASS" | "FAIL" | "WARN" | "SKIP";
+  detail: string;
+  impactAzn?: number;
+}
+
 export interface DisputeDrafts {
   az: {
     subject: string;
@@ -218,6 +229,18 @@ export interface DisputeDrafts {
   generatedBy: "live-ai" | "deterministic-template";
 }
 
+/**
+ * Net (ƏDV-siz) leakage split by root cause. The four buckets sum to exactly
+ * `AuditResult.totalLeakageBlockedAzn` — never re-derive shares from anomaly
+ * impacts, which mix net and gross amounts.
+ */
+export interface LeakageBreakdownAzn {
+  priceOverchargeAzn: number;
+  qtyShortageAzn: number;
+  duplicateAzn: number;
+  mathVatAzn: number;
+}
+
 export interface ProcessedHistoryEntry {
   id: string;
   invoiceNumber: string;
@@ -226,6 +249,7 @@ export interface ProcessedHistoryEntry {
   processedAt: string;
   grandTotalAzn: number;
   leakageBlockedAzn: number;
+  leakageBreakdown: LeakageBreakdownAzn;
   status: TrafficLightStatus;
   lineCount: number;
 }

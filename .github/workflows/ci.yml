@@ -45,7 +45,7 @@ jobs:
       - name: TypeScript tip yoxlaması
         run: npm run typecheck
 
-      - name: Audit mühərriki regres testləri (30 test)
+      - name: Regres testləri (49 test)
         run: npm test
 
       - name: Produksiya build-i

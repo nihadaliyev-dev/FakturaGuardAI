@@ -13,6 +13,7 @@ import type {
   ErpSku,
   ExtractedInvoice,
   ExtractedLineItem,
+  LeakageBreakdownAzn,
   TrafficLightStatus,
   UnitConversionRule,
 } from "@/types/invoice";
@@ -854,4 +855,41 @@ export function runDeterministicAudit(invoice: ExtractedInvoice): AuditResult {
     anomalies,
     reasoningSteps,
   };
+}
+
+/**
+ * Splits blocked leakage by root cause for CFO analytics.
+ *
+ * The four buckets are derived from the same single source of truth as
+ * `totalLeakageBlockedAzn` and sum back to it exactly. Deliberately NOT built by
+ * summing `AuditAnomaly.financialImpactAzn`: that list mixes net amounts with
+ * amounts that are already ƏDV, so summing it double-counts VAT.
+ *
+ * `mathVatAzn` is the residual — printed-vs-recomputed subtotal differences that
+ * are not attributable to a contract price or a warehouse shortage.
+ */
+export function summarizeLeakageByCategory(
+  audit: AuditResult
+): LeakageBreakdownAzn {
+  if (audit.duplicateMatch) {
+    return {
+      priceOverchargeAzn: 0,
+      qtyShortageAzn: 0,
+      duplicateAzn: audit.totalLeakageBlockedAzn,
+      mathVatAzn: 0,
+    };
+  }
+
+  const priceOverchargeAzn = round2(
+    audit.auditedLines.reduce((acc, l) => acc + l.priceOverchargeAzn, 0)
+  );
+  const qtyShortageAzn = round2(
+    audit.auditedLines.reduce((acc, l) => acc + l.qtyShortageAzn, 0)
+  );
+  const mathVatAzn = Math.max(
+    0,
+    round2(audit.totalLeakageBlockedAzn - priceOverchargeAzn - qtyShortageAzn)
+  );
+
+  return { priceOverchargeAzn, qtyShortageAzn, duplicateAzn: 0, mathVatAzn };
 }

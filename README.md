@@ -3,7 +3,7 @@
 [![CI](https://github.com/nihadaliyev-dev/FakturaGuardAI/actions/workflows/ci.yml/badge.svg)](https://github.com/nihadaliyev-dev/FakturaGuardAI/actions/workflows/ci.yml)
 [![Next.js 16](https://img.shields.io/badge/Next.js-16.4-black?logo=next.js)](https://nextjs.org)
 [![TypeScript strict](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
-[![Testlər](https://img.shields.io/badge/audit%20engine-30%20test-success)](./tests/auditEngine.test.ts)
+[![Testlər](https://img.shields.io/badge/regres-49%20test-success)](./tests/auditEngine.test.ts)
 
 > **Industry 4.0 Hackathon 2026 (Bakı, Azərbaycan)** üçün hazırlanmış sənaye səviyyəli **Multimodal AI + Deterministik Riyazi Qalxan + 3-Tərəfli Üzləşdirmə (PO / Anbar / Faktura)** platforması.
 
@@ -21,12 +21,24 @@
 
 ## Əsas Arxitektura Üstünlükləri
 
-- **Multimodal Faktura Çıxarışı:** `Gemini 2.5 Flash` və ya `GPT-4o` Vision vasitəsilə struktur `Zod` sxeminə uyğun oxunuş.
+- **Multimodal Faktura Çıxarışı:** `Gemini 3.5 Flash Lite` və ya `GPT-4o mini` Vision vasitəsilə struktur `Zod` sxeminə uyğun oxunuş.
 - **Semantik SKU və Vahid Konvertasiyası:** AZ / RU / EN məhsul adlarını zavodun 16+ sənaye SKU kataloquna (`205`, `206`, `207` mühasibat hesabları) xəritələyir və qablaşdırma vahidlərini baza vahidinə çevirir.
 - **Deterministik Riyazi Qalxan (`src/lib/auditEngine.ts`):** LLM riyaziyyatına etibar edilmir — bütün `miqdar × vahid qiymət`, `Subtotal`, `18% ƏDV` və `Yekun` məbləğlər saf TypeScript mühərrikində yenidən hesablanır.
 - **3-Tərəfli Üzləşdirmə (3-Way Match):** Hər bir sətir aktiv **Satınalma Sifarişi (PO)**, **Anbar Qəbul Aktı (GRN)** və **Ödənilmiş Fakturalar Tarixçəsi** ilə tutuşdurulur.
 - **Müqavilədən Kənar Mal Nəzarəti:** Kataloqda mövcud olan, lakin aktiv PO-ya daxil olmayan məhsullar avtomatik təsdiqlənmir — müqavilə qiyməti olmadığı üçün onlar Satınalma Departamentinin təsdiqinə yönləndirilir (nəzarətsiz xərcin qarşısının alınması).
-- **Regres Test Örtüyü:** `npm test` — audit mühərriki üzrə **30 deterministik test** (demo rəqəmləri, vahid çevrilməsi, ƏDV hesabı, valyuta çevrilməsi və triaj bütövlüyü).
+- **Audit Jurnalı (Traceability):** Hər eksport sənədinin içində mühərrikin icra etdiyi
+  **bütün qaydalar** qeyd olunur — 1C XML-də `<AuditJurnalı>`, SAP JSON-da `auditTrail[]`,
+  CSV-də SKU uyğunluq balı. Bir il sonra sənədi açan auditor ödənişin niyə təsdiqləndiyini
+  və ya bloklandığını heç nəyi yenidən işə salmadan görür.
+- **Şəffaf ROI Modeli:** CFO panelindəki heç bir rəqəm sabit deyil — 8 parametr münsiflərin
+  özü tərəfindən canlı dəyişdirilir, istifadə olunan düsturlar nəticənin altında yazılır.
+  Model mənfi nəticə də qaytara bilər: öz xərcini çıxarmayan alət bunu deyə bilməlidir.
+- **"Niyə OCR deyil?" Sübut Ekranı:** Klassik OCR/şablon alqoritmi ilə deterministik
+  mühərrik eyni faktura sətri üzərində **canlı, brauzerdə, yan-yana** işləyir. Sol sütundakı
+  alqoritm bu layihənin əvvəlki versiyasında real işləyən və sonradan düzəldilən koddur.
+- **Regres Test Örtüyü:** `npm test` — **49 deterministik test** (demo rəqəmləri, semantik SKU
+  uyğunlaşdırma, vahid çevrilməsi, ƏDV hesabı, valyuta çevrilməsi, triaj bütövlüyü, audit
+  jurnalı, ROI modeli və OCR müqayisəsi).
 - **İşıqfor Qərar Sistemi və Avtonom Hərəkət:**
   - **YAŞIL (Avto-Təsdiq):** 100% uyğun → Bir-kliklə **1C:Mühasibatlıq 8.3 XML**, **Excel/Logo CSV (UTF-8 BOM)** və **SAP S/4HANA JSON API** eksportu.
   - **SARI (Yoxlama):** Naməlum SKU və ya aşağı əminlik → Mühasib üçün cədvəldə birbaşa redaktə (*Human-in-the-Loop*).
@@ -48,7 +60,7 @@ cp .env.example .env.local
 # 3. İnkişaf serverini başladın
 npm run dev
 
-# 4. Audit mühərrikinin regres testlərini işə salın (21 test)
+# 4. Regres testlərini işə salın (49 test)
 npm test
 ```
 
@@ -65,4 +77,14 @@ Brauzerdə `http://localhost:3000` ünvanını açın.
    - `SKF 6205` rulmanında **+1,250.00 AZN** qiymət şişirtməsini və `M12x40` boltlarda **200 ədəd (+240.00 AZN)** anbar kəsirini tutur → Cəmi **1,490.00 AZN** (ƏDV ilə **1,758.20 AZN**) sızmanı bloklayır (**QIRMIZI**).
    - **"Təchizatçıya Etiraz Məktubu Yarat"** düyməsi ilə AZ / RU / EN dillərində hazır rəsmi E-poçt və WhatsApp mətnini nümayiş etdirin.
    - Cədvəldə *"PO & Anbara Uyğunlaşdır"* düyməsinə klikləyərək deterministik mühərrikin canlı olaraq statusu **YAŞIL**-a çevirdiyini göstərin!
-4. **CFO Analitika (20 san):** **CFO Analitika** panelinə keçib bloklanmış sızma məbləğinin və sessiya tarixçəsinin real vaxtda yeniləndiyini göstərin.
+4. **"Niyə OCR deyil?" (30 san):** Sol menyudan **Niyə OCR deyil?** bölməsini açıb
+   *"Qablaşdırma tələsi"* düyməsinə klikləyin: eyni sətirdə klassik OCR alqoritmi
+   **200,000 ədəd**, FakturaGuard isə **2,000 ədəd** qaytarır. *"Yanlış nomenklatura"*
+   nümunəsində OCR qaykanı bolt kimi (`SKU-4092`) uçota alır, mühərrik isə `SKU-4115`
+   seçir və balını göstərir. Münsiflər mətn sahəsinə **öz sətrini yaza bilər** — hər iki
+   alqoritm elə həmin anda brauzerdə işləyir.
+5. **CFO Analitika və ROI (30 san):** **CFO Analitika** panelinə keçin. Yuxarıdakı 4 KPI
+   aşağıdakı cədvəldəki real sətirlərdən sayılır. **"Faktiki STP-ni tətbiq et"** düyməsinə
+   basın, sonra *"Aylıq faktura sayı"* sürgüsünü münsiflərin öz zavodunun rəqəmlərinə
+   çəkin — xalis illik fayda və özünüödəmə müddəti dərhal yenilənir, istifadə olunan
+   düsturlar aşağıda açıq yazılıb.

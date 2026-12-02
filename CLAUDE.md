@@ -25,7 +25,7 @@ npm run dev        # Next 16 + Turbopack, http://localhost:3000
 npm run build      # production build
 # CI runs audit+typecheck+test+build on every push (.github/workflows/ci.yml)
 npm run typecheck  # tsc --noEmit
-npm test           # 30 audit-engine regression tests (node:test)
+npm test           # 49 regression tests: audit engine, exporters, ROI, OCR baseline
 ```
 
 `npm test` compiles to `.test-build/` via `tests/tsconfig.json`, then runs
@@ -38,11 +38,14 @@ npm test           # 30 audit-engine regression tests (node:test)
 |---|---|
 | `src/lib/auditEngine.ts` | **The crown jewel.** Pure TS. All math + 3-way match. No LLM. |
 | `src/lib/aiExtractor.ts` | Vision extraction (Gemini → OpenAI fallback → demo cache), zod-validated |
-| `src/lib/erpExporters.ts` | 1C XML, Logo/Excel CSV (UTF-8 BOM), SAP S/4HANA JSON |
+| `src/lib/erpExporters.ts` | 1C XML, Logo/Excel CSV (UTF-8 BOM), SAP S/4HANA JSON + `buildAuditTrail()` |
+| `src/lib/roiModel.ts` | Pure ROI model behind the CFO sliders. No hidden constants. |
+| `src/lib/ocrBaseline.ts` | Naive OCR/template algorithm, kept executable for the proof screen. **Never call from the audit path.** |
 | `src/data/mockErpDb.ts` | 16 SKUs, 4 POs, 4 GRNs, 3 paid invoices, CBAR rates |
 | `src/data/sampleInvoices.ts` | 4 one-click demo scenarios + SVG invoice renderer |
 | `src/app/api/*` | 4 route handlers |
 | `src/components/*` | UI, all labels in Azerbaijani |
+| `src/components/OcrComparison.tsx` | "Niyə OCR deyil?" tab — runs both engines live on one line |
 | `test-invoices/` | 3 generated PDFs for live end-to-end testing + their expected results |
 
 ## Non-negotiable invariants
@@ -116,6 +119,55 @@ leakageGross  = printedGrandTotal×cbar − approvedGross
 Math and VAT errors need no special casing — they fall out of printed-vs-approved
 exactly once.
 
+## Three subsystems added on top of the engine
+
+### Audit trail in exports (`buildAuditTrail`, `erpExporters.ts`)
+
+Every exported document carries the full ruleset it was produced by:
+`AUDIT_ENGINE_VERSION` in the 1C XML header, a `<AuditJurnalı>` block before
+`</Sənəd>`, `auditTrail[]` in the SAP/Odoo JSON, and the SKU-match score/reason
+as two extra CSV columns. An inspector opening the posting a year later sees why
+payment was approved or blocked without rerunning anything.
+
+Bump `AUDIT_ENGINE_VERSION` whenever `auditEngine.ts` rules change — a posting
+traced to the wrong ruleset is worse than an untraced one. The trail is built
+from `AuditResult`, never from the anomaly list (same net-vs-gross mixing trap as
+the leakage arithmetic). Tests assert the XML stays well-formed (no raw `<` can
+leak out of a detail string) and that the CSV stays rectangular at 24 columns.
+
+### ROI model (`src/lib/roiModel.ts`, `CfoDashboard.tsx`)
+
+The CFO panel used to print `baseAudited = 142`, `baseHoursSaved = 59.5` and an
+"18× payback" claim nothing could justify. All of it is now either **counted**
+(invoices audited, blocked AZN, STP rate, leakage split — all from the rows
+visible in the table below them) or **derived** from eight sliders the viewer
+moves on screen, with `ROI_FORMULAS` printed under the result.
+
+Rules: the model may return a negative net benefit (a tool that does not pay for
+itself must be allowed to say so); `sanitizeAssumptions()` clamps every input, so
+a typed value cannot produce `NaN` on a projector; and `MINUTES_ON_REVIEWED = 6`
+is residual effort, not zero — claiming a flagged invoice costs nothing is the
+kind of number judges test.
+
+`summarizeLeakageByCategory()` in `auditEngine.ts` splits blocked leakage into
+price / quantity / duplicate / math-VAT. The four buckets **sum to exactly**
+`totalLeakageBlockedAzn` (math-VAT is the residual). A test asserts the identity;
+keep it when touching either side.
+
+### "Niyə OCR deyil?" proof tab (`OcrComparison.tsx`, `ocrBaseline.ts`)
+
+`ocrBaseline.ts` is the first-match-wins substring scan and the blob-based unit
+conversion this project actually shipped before `matchSku()` and
+`resolveConversion()` replaced them. It is kept executable so the comparison runs
+both algorithms live, in the browser, on the same editable line instead of
+asserting a marketing table. **It must never be imported by the audit path** — a
+test greps `auditEngine.ts` to enforce that.
+
+The four presets are locked by tests, because they are claims made on stage:
+packaging trap 2,000 vs 200,000 ədəd; wrong-SKU `SKU-4115` (qayka) vs `SKU-4092`
+(bolt); OCR-noise `SKU-2041` vs no match; and one easy line where **both engines
+agree** — a comparison that never loses is not evidence, so do not remove it.
+
 ## Demo figures (locked by tests — changing them breaks the pitch)
 
 | Scenario | Status | Net | Gross |
@@ -160,8 +212,12 @@ returns the trap sample for any unrecognised upload. Filenames deliberately avoi
 - No supplier contact data, so `DisputeModal`'s `mailto:` opens with no recipient.
 - `DisputeDrafts.generatedBy` has a `"live-ai"` variant that is never produced —
   dispute letters are deterministic templates. Do not call them AI-generated.
-- `CfoDashboard` baseline KPIs are seeded constants (labelled as such in the UI);
-  `leakageCategories` percentages are hardcoded and drift from the live amounts.
+- `summarizeLeakageByCategory()` books a duplicate invoice entirely to the
+  duplicate bucket, so a duplicate that *also* overcharges reports no price
+  component. Correct for payment-blocking (nothing is owed at all), misleading
+  as supplier-behaviour analytics.
+- The ROI model's `detectionRatePct` is an assumption the viewer sets, not a
+  measured rate. There is no ground-truth corpus to measure it against yet.
 
 ## House rules
 

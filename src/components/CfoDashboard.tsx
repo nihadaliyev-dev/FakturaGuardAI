@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useMemo, useState } from "react";
 import {
   ShieldCheck,
   TrendingUp,
@@ -9,14 +9,31 @@ import {
   ArrowUpRight,
   Info,
   AlertOctagon,
+  SlidersHorizontal,
+  RotateCcw,
+  Calculator,
 } from "lucide-react";
 import type { ProcessedHistoryEntry } from "@/types/invoice";
+import {
+  computeRoi,
+  DEFAULT_ROI_ASSUMPTIONS,
+  ROI_FORMULAS,
+  ROI_INPUT_BOUNDS,
+  MINUTES_ON_AUTO_APPROVED,
+  MINUTES_ON_REVIEWED,
+  type RoiAssumptions,
+} from "@/lib/roiModel";
 
 interface CfoDashboardProps {
   sessionHistory: ProcessedHistoryEntry[];
   onJumpToAudit: () => void;
 }
 
+/**
+ * Seeded archive so the panel is not empty before the first audit of a demo.
+ * These five are clearly labelled as demo data in the UI; every KPI above is
+ * computed from these rows plus the live session, never from a magic constant.
+ */
 const BASELINE_HISTORY: ProcessedHistoryEntry[] = [
   {
     id: "hist-1",
@@ -26,6 +43,12 @@ const BASELINE_HISTORY: ProcessedHistoryEntry[] = [
     processedAt: "2026-11-29 16:40",
     grandTotalAzn: 24800.0,
     leakageBlockedAzn: 0,
+    leakageBreakdown: {
+      priceOverchargeAzn: 0,
+      qtyShortageAzn: 0,
+      duplicateAzn: 0,
+      mathVatAzn: 0,
+    },
     status: "GREEN",
     lineCount: 9,
   },
@@ -37,6 +60,12 @@ const BASELINE_HISTORY: ProcessedHistoryEntry[] = [
     processedAt: "2026-11-28 14:15",
     grandTotalAzn: 19420.5,
     leakageBlockedAzn: 2340.0,
+    leakageBreakdown: {
+      priceOverchargeAzn: 1880.0,
+      qtyShortageAzn: 340.0,
+      duplicateAzn: 0,
+      mathVatAzn: 120.0,
+    },
     status: "RED",
     lineCount: 7,
   },
@@ -48,6 +77,12 @@ const BASELINE_HISTORY: ProcessedHistoryEntry[] = [
     processedAt: "2026-11-27 11:05",
     grandTotalAzn: 11493.2,
     leakageBlockedAzn: 0,
+    leakageBreakdown: {
+      priceOverchargeAzn: 0,
+      qtyShortageAzn: 0,
+      duplicateAzn: 0,
+      mathVatAzn: 0,
+    },
     status: "GREEN",
     lineCount: 4,
   },
@@ -59,6 +94,12 @@ const BASELINE_HISTORY: ProcessedHistoryEntry[] = [
     processedAt: "2026-11-26 17:52",
     grandTotalAzn: 6190.0,
     leakageBlockedAzn: 6190.0,
+    leakageBreakdown: {
+      priceOverchargeAzn: 0,
+      qtyShortageAzn: 0,
+      duplicateAzn: 6190.0,
+      mathVatAzn: 0,
+    },
     status: "RED",
     lineCount: 5,
   },
@@ -70,8 +111,59 @@ const BASELINE_HISTORY: ProcessedHistoryEntry[] = [
     processedAt: "2026-11-25 10:22",
     grandTotalAzn: 4613.8,
     leakageBlockedAzn: 0,
+    leakageBreakdown: {
+      priceOverchargeAzn: 0,
+      qtyShortageAzn: 0,
+      duplicateAzn: 0,
+      mathVatAzn: 0,
+    },
     status: "YELLOW",
     lineCount: 6,
+  },
+];
+
+const azn = (v: number, digits = 2) =>
+  v.toLocaleString("en-US", {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+
+interface SliderDef {
+  key: keyof RoiAssumptions;
+  label: string;
+  suffix: string;
+  digits?: number;
+}
+
+const SLIDERS: SliderDef[] = [
+  { key: "invoicesPerMonth", label: "Aylıq faktura sayı", suffix: "ədəd" },
+  {
+    key: "manualMinutesPerInvoice",
+    label: "Əl ilə emal vaxtı",
+    suffix: "dəq/faktura",
+  },
+  {
+    key: "accountantCostPerHourAzn",
+    label: "Mühasibin saatlıq dəyəri",
+    suffix: "AZN/saat",
+  },
+  { key: "avgInvoiceValueAzn", label: "Orta faktura məbləği", suffix: "AZN" },
+  {
+    key: "leakageRatePct",
+    label: "Sənaye üzrə sızma dərəcəsi",
+    suffix: "%",
+    digits: 1,
+  },
+  {
+    key: "detectionRatePct",
+    label: "Agentin aşkarlama dərəcəsi",
+    suffix: "%",
+  },
+  { key: "stpRatePct", label: "Avto-təsdiq (STP) dərəcəsi", suffix: "%" },
+  {
+    key: "platformCostPerMonthAzn",
+    label: "Platforma + inference xərci",
+    suffix: "AZN/ay",
   },
 ];
 
@@ -79,59 +171,87 @@ export default function CfoDashboard({
   sessionHistory,
   onJumpToAudit,
 }: CfoDashboardProps) {
-  const baseAudited = 142;
-  const baseBlockedAzn = 14820.0;
-  const baseAutoApproved = 114;
-  const baseHoursSaved = 59.5;
+  const combinedRows = useMemo(
+    () => [...sessionHistory, ...BASELINE_HISTORY],
+    [sessionHistory]
+  );
 
-  const sessionCount = sessionHistory.length;
-  const sessionBlocked = sessionHistory.reduce(
-    (sum, item) => sum + item.leakageBlockedAzn,
+  // --- Observed facts: every KPI below is counted from real audited rows -----
+  const totalAudited = combinedRows.length;
+  const totalBlockedAzn = combinedRows.reduce(
+    (sum, r) => sum + r.leakageBlockedAzn,
     0
   );
-  const sessionGreen = sessionHistory.filter(
-    (item) => item.status === "GREEN"
-  ).length;
+  const greenCount = combinedRows.filter((r) => r.status === "GREEN").length;
+  const observedStpPct = totalAudited > 0 ? (greenCount / totalAudited) * 100 : 0;
+  const sessionCount = sessionHistory.length;
 
-  const totalAudited = baseAudited + sessionCount;
-  const totalBlockedAzn = baseBlockedAzn + sessionBlocked;
-  const stpRate = (((baseAutoApproved + sessionGreen) / totalAudited) * 100).toFixed(
-    1
+  // --- ROI model: assumptions are the viewer's, results follow from them ----
+  const [assumptions, setAssumptions] = useState<RoiAssumptions>(
+    DEFAULT_ROI_ASSUMPTIONS
   );
-  const totalHoursSaved = (baseHoursSaved + sessionCount * 0.42).toFixed(1);
+  const roi = useMemo(() => computeRoi(assumptions), [assumptions]);
 
-  const combinedRows = [...sessionHistory, ...BASELINE_HISTORY];
+  const setField = (key: keyof RoiAssumptions, value: number) =>
+    setAssumptions((prev) => ({ ...prev, [key]: value }));
 
-  const leakageCategories = [
-    {
-      label: "Müqavilə Qiymət Şişirtməsi (PO Fərqi)",
-      amountAzn: 6840 + sessionBlocked * 0.84,
-      sharePct: 46,
-      color: "bg-rose-600",
-    },
-    {
-      label: "Təkrar (Dublikat) Faktura Ödənişləri",
-      amountAzn: 6190,
-      sharePct: 34,
-      color: "bg-amber-500",
-    },
-    {
-      label: "Anbar Qəbul Kəsiri (GRN Miqdar Fərqi)",
-      amountAzn: 1380 + sessionBlocked * 0.16,
-      sharePct: 15,
-      color: "bg-indigo-600",
-    },
-    {
-      label: "18% ƏDV və Sətir Vurma Xətaları",
-      amountAzn: 410,
-      sharePct: 5,
-      color: "bg-blue-500",
-    },
-  ];
+  /** Pulls the STP slider onto the rate this session actually achieved. */
+  const applyObservedStp = () =>
+    setField("stpRatePct", Math.round(observedStpPct));
+
+  // Saved hours for the invoices genuinely processed here, at the viewer's rate.
+  const observedHoursSaved =
+    (totalAudited *
+      Math.max(
+        0,
+        assumptions.manualMinutesPerInvoice - roi.blendedMinutesPerInvoice
+      )) /
+    60;
+
+  // --- Leakage structure: summed from the audits, shares derived, no drift --
+  const leakageCategories = useMemo(() => {
+    const totals = combinedRows.reduce(
+      (acc, r) => ({
+        price: acc.price + r.leakageBreakdown.priceOverchargeAzn,
+        qty: acc.qty + r.leakageBreakdown.qtyShortageAzn,
+        dup: acc.dup + r.leakageBreakdown.duplicateAzn,
+        math: acc.math + r.leakageBreakdown.mathVatAzn,
+      }),
+      { price: 0, qty: 0, dup: 0, math: 0 }
+    );
+    const sum = totals.price + totals.qty + totals.dup + totals.math;
+    const share = (v: number) => (sum > 0 ? (v / sum) * 100 : 0);
+    return [
+      {
+        label: "Müqavilə qiymət şişirtməsi (PO fərqi)",
+        amountAzn: totals.price,
+        sharePct: share(totals.price),
+        color: "bg-rose-600",
+      },
+      {
+        label: "Təkrar (dublikat) faktura ödənişləri",
+        amountAzn: totals.dup,
+        sharePct: share(totals.dup),
+        color: "bg-amber-500",
+      },
+      {
+        label: "Anbar qəbul kəsiri (GRN miqdar fərqi)",
+        amountAzn: totals.qty,
+        sharePct: share(totals.qty),
+        color: "bg-indigo-600",
+      },
+      {
+        label: "ƏDV və sətir vurma xətaları",
+        amountAzn: totals.math,
+        sharePct: share(totals.math),
+        color: "bg-blue-500",
+      },
+    ];
+  }, [combinedRows]);
 
   return (
     <div className="space-y-6">
-      {/* Header & Subtle Benchmark Note */}
+      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4 bg-white rounded-2xl border border-slate-200 px-6 py-5 shadow-sm">
         <div>
           <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">
@@ -146,7 +266,8 @@ export default function CfoDashboard({
         <div className="flex items-center gap-3">
           <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-xs font-medium border border-slate-200">
             <Info className="w-3.5 h-3.5 text-slate-500" />
-            Nümunəvi sənaye göstəriciləri + cari sessiya
+            {sessionCount} canlı audit + {BASELINE_HISTORY.length} demo arxiv
+            qeydi
           </span>
           <button
             type="button"
@@ -159,7 +280,7 @@ export default function CfoDashboard({
         </div>
       </div>
 
-      {/* 4 Projector-Readable KPI Cards */}
+      {/* KPI cards — all four counted from the rows in the table below */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
           <div className="flex items-center justify-between">
@@ -188,14 +309,10 @@ export default function CfoDashboard({
             </div>
           </div>
           <div className="text-4xl font-extrabold font-mono mt-3">
-            {totalBlockedAzn.toLocaleString("en-US", {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            })}{" "}
-            <span className="text-lg">AZN</span>
+            {azn(totalBlockedAzn)} <span className="text-lg">AZN</span>
           </div>
           <p className="text-xs text-rose-100 font-semibold mt-2">
-            Birbaşa mənfəət qorunması (Qiymət + Anbar + Dublikat)
+            Cədvəldəki sətirlərin cəmi (ƏDV-siz, qiymət + anbar + dublikat)
           </p>
         </div>
 
@@ -209,10 +326,11 @@ export default function CfoDashboard({
             </div>
           </div>
           <div className="text-4xl font-extrabold font-mono text-slate-900 mt-3">
-            {stpRate}%
+            {observedStpPct.toFixed(1)}%
           </div>
           <p className="text-xs text-slate-500 font-medium mt-2">
-            İnsan müdaxiləsi olmadan birbaşa 1C-yə ötürülən
+            {greenCount}/{totalAudited} faktura insan müdaxiləsi olmadan 1C-yə
+            ötürüldü
           </p>
         </div>
 
@@ -226,53 +344,234 @@ export default function CfoDashboard({
             </div>
           </div>
           <div className="text-4xl font-extrabold font-mono text-slate-900 mt-3">
-            {totalHoursSaved} <span className="text-lg font-sans">saat</span>
+            {observedHoursSaved.toFixed(1)}{" "}
+            <span className="text-lg font-sans">saat</span>
           </div>
           <p className="text-xs text-slate-500 font-medium mt-2">
-            Orta əl ilə daxiletmə: 25 dəq → FakturaGuard: 3 san.
+            {totalAudited} faktura × ({assumptions.manualMinutesPerInvoice} dəq −{" "}
+            {roi.blendedMinutesPerInvoice} dəq)
           </p>
         </div>
       </div>
 
-      {/* Leakage Breakdown + Recent Invoices */}
+      {/* Interactive ROI model */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <SlidersHorizontal className="w-5 h-5 text-blue-600" />
+            <h3 className="text-base font-extrabold text-slate-900">
+              İqtisadi Səmərə Modeli — bütün parametrləri dəyişə bilərsiniz
+            </h3>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={applyObservedStp}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-extrabold border border-emerald-200 transition"
+            >
+              <Calculator className="w-3.5 h-3.5" />
+              Faktiki STP-ni tətbiq et ({observedStpPct.toFixed(0)}%)
+            </button>
+            <button
+              type="button"
+              onClick={() => setAssumptions(DEFAULT_ROI_ASSUMPTIONS)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold border border-slate-200 transition"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Sıfırla
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 p-6">
+          {/* Sliders */}
+          <div className="xl:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-5">
+            {SLIDERS.map((s) => {
+              const b = ROI_INPUT_BOUNDS[s.key];
+              const value = assumptions[s.key];
+              const pct = ((value - b.min) / (b.max - b.min)) * 100;
+              return (
+                <div key={s.key}>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <label
+                      htmlFor={`roi-${s.key}`}
+                      className="text-xs font-bold text-slate-700"
+                    >
+                      {s.label}
+                    </label>
+                    <span className="font-mono text-sm font-extrabold text-slate-900 tabular-nums">
+                      {value.toLocaleString("en-US", {
+                        minimumFractionDigits: s.digits ?? 0,
+                        maximumFractionDigits: s.digits ?? 0,
+                      })}
+                      <span className="ml-1 text-[10px] font-sans font-semibold text-slate-500">
+                        {s.suffix}
+                      </span>
+                    </span>
+                  </div>
+                  <input
+                    id={`roi-${s.key}`}
+                    type="range"
+                    min={b.min}
+                    max={b.max}
+                    step={b.step}
+                    value={value}
+                    onChange={(e) => setField(s.key, Number(e.target.value))}
+                    className="mt-2 w-full h-1.5 appearance-none rounded-full cursor-pointer accent-blue-600"
+                    style={{
+                      background: `linear-gradient(to right, #2563eb ${pct}%, #e2e8f0 ${pct}%)`,
+                    }}
+                  />
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Results */}
+          <div className="xl:col-span-5 space-y-3">
+            <div className="rounded-2xl bg-gradient-to-br from-slate-900 to-slate-800 text-white p-5 shadow-md">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-300">
+                Xalis illik fayda
+              </div>
+              <div className="text-4xl font-extrabold font-mono mt-1.5 tabular-nums">
+                {azn(roi.netBenefitPerYearAzn, 0)}{" "}
+                <span className="text-lg">AZN</span>
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
+                <div className="rounded-xl bg-white/10 px-3 py-2">
+                  <div className="text-slate-300 font-semibold">ROI əmsalı</div>
+                  <div className="font-mono font-extrabold text-base">
+                    {roi.roiMultiple.toFixed(1)}×
+                  </div>
+                </div>
+                <div className="rounded-xl bg-white/10 px-3 py-2">
+                  <div className="text-slate-300 font-semibold">Özünüödəmə</div>
+                  <div className="font-mono font-extrabold text-base">
+                    {roi.paybackDays.toFixed(1)} gün
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <dl className="rounded-2xl border border-slate-200 divide-y divide-slate-100 text-xs overflow-hidden">
+              {[
+                {
+                  k: "Qalıq insan əməyi",
+                  v: `${roi.blendedMinutesPerInvoice} dəq/faktura`,
+                },
+                {
+                  k: "Qənaət edilən vaxt",
+                  v: `${azn(roi.hoursSavedPerMonth, 1)} saat/ay`,
+                },
+                {
+                  k: "Əmək qənaəti",
+                  v: `${azn(roi.laborSavingPerMonthAzn)} AZN/ay`,
+                },
+                {
+                  k: "Aylıq satınalma həcmi",
+                  v: `${azn(roi.monthlySpendAzn, 0)} AZN`,
+                },
+                {
+                  k: "Nəzəri sızma həcmi",
+                  v: `${azn(roi.theoreticalLeakageAzn)} AZN/ay`,
+                },
+                {
+                  k: "Agentin tutduğu sızma",
+                  v: `${azn(roi.recoveredLeakagePerMonthAzn)} AZN/ay`,
+                },
+                {
+                  k: "Ümumi fayda",
+                  v: `${azn(roi.grossBenefitPerMonthAzn)} AZN/ay`,
+                },
+                {
+                  k: "Platforma xərci",
+                  v: `− ${azn(assumptions.platformCostPerMonthAzn)} AZN/ay`,
+                },
+              ].map((row) => (
+                <div
+                  key={row.k}
+                  className="flex items-center justify-between px-4 py-2"
+                >
+                  <dt className="text-slate-600 font-semibold">{row.k}</dt>
+                  <dd className="font-mono font-bold text-slate-900 tabular-nums">
+                    {row.v}
+                  </dd>
+                </div>
+              ))}
+              <div className="flex items-center justify-between px-4 py-2.5 bg-emerald-50">
+                <dt className="text-emerald-900 font-extrabold">
+                  Xalis aylıq fayda
+                </dt>
+                <dd
+                  className={`font-mono font-extrabold tabular-nums ${
+                    roi.netBenefitPerMonthAzn >= 0
+                      ? "text-emerald-700"
+                      : "text-rose-700"
+                  }`}
+                >
+                  {azn(roi.netBenefitPerMonthAzn)} AZN
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+
+        {/* The formulas, published */}
+        <div className="px-6 pb-6">
+          <div className="rounded-xl bg-slate-50 border border-slate-200 p-4">
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-2">
+              İstifadə olunan düsturlar (gizli sabit yoxdur)
+            </div>
+            <ul className="space-y-1 font-mono text-[11px] text-slate-700 leading-relaxed">
+              {Object.values(ROI_FORMULAS).map((f) => (
+                <li key={f}>• {f}</li>
+              ))}
+            </ul>
+            <p className="mt-2.5 text-[11px] text-slate-500 leading-relaxed">
+              Qalıq insan əməyi avto-təsdiqlənmiş faktura üçün{" "}
+              {MINUTES_ON_AUTO_APPROVED} dəq (1C qeydinin nəzarəti), mühasib
+              yoxlamasına düşən faktura üçün {MINUTES_ON_REVIEWED} dəq (çıxarış
+              və 3-tərəfli üzləşdirmə artıq hazır olduğu üçün sıfırdan
+              daxiletmədən sürətlidir) qəbul edilir.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Leakage structure + history */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         <div className="xl:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-          <div className="flex items-center gap-2 mb-4">
+          <div className="flex items-center gap-2 mb-1">
             <AlertOctagon className="w-5 h-5 text-rose-600" />
             <h3 className="text-base font-extrabold text-slate-900">
               Tutulmuş Maliyyə İtkilərinin Strukturu
             </h3>
           </div>
+          <p className="text-[11px] text-slate-500 mb-4">
+            Audit mühərrikinin qaytardığı məbləğlərdən hesablanır — faizlər sabit
+            deyil, cəmi {azn(totalBlockedAzn)} AZN.
+          </p>
 
           <div className="space-y-4">
             {leakageCategories.map((cat) => (
               <div key={cat.label} className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
+                <div className="flex items-center justify-between text-xs gap-3">
                   <span className="font-bold text-slate-800">{cat.label}</span>
-                  <span className="font-mono font-extrabold text-slate-900">
-                    {cat.amountAzn.toLocaleString("en-US", {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })}{" "}
-                    AZN
+                  <span className="font-mono font-extrabold text-slate-900 whitespace-nowrap tabular-nums">
+                    {azn(cat.amountAzn)} AZN
+                    <span className="ml-1.5 text-[10px] font-sans text-slate-500">
+                      {cat.sharePct.toFixed(1)}%
+                    </span>
                   </span>
                 </div>
                 <div className="w-full h-3 rounded-full bg-slate-100 overflow-hidden">
                   <div
-                    className={`h-full rounded-full ${cat.color}`}
+                    className={`h-full rounded-full transition-all duration-500 ${cat.color}`}
                     style={{ width: `${cat.sharePct}%` }}
                   />
                 </div>
               </div>
             ))}
-          </div>
-
-          <div className="mt-6 pt-4 border-t border-slate-100 rounded-xl bg-slate-50 p-4 text-xs text-slate-700 leading-relaxed">
-            <strong className="text-slate-900">İqtisadi Səmərə (ROI):</strong>{" "}
-            Orta ölçülü sənaye müəssisəsində təchizat fakturalarının{" "}
-            <strong>1.8% – 3.4%</strong>-də qiymət, vahid və ya anbar kəsiri baş
-            verir. FakturaGuard AI ilk aydan öz xərcini{" "}
-            <strong>18 dəfə</strong> qarşılayır.
           </div>
         </div>
 
@@ -312,18 +611,12 @@ export default function CfoDashboard({
                       {row.poNumber}
                     </td>
                     <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900">
-                      {row.grandTotalAzn.toLocaleString("en-US", {
-                        minimumFractionDigits: 2,
-                      })}
+                      {azn(row.grandTotalAzn)}
                     </td>
                     <td className="py-3.5 px-4 text-right font-mono font-extrabold">
                       {row.leakageBlockedAzn > 0 ? (
                         <span className="text-rose-600">
-                          +
-                          {row.leakageBlockedAzn.toLocaleString("en-US", {
-                            minimumFractionDigits: 2,
-                          })}{" "}
-                          AZN
+                          +{azn(row.leakageBlockedAzn)} AZN
                         </span>
                       ) : (
                         <span className="text-slate-400">0.00 AZN</span>

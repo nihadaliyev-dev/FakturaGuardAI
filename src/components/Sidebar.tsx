@@ -6,6 +6,7 @@ import {
   FileSearch,
   BarChart3,
   Database,
+  Microscope,
   CheckCircle2,
   Lock,
   Cpu,
@@ -45,6 +46,13 @@ export default function Sidebar({
       label: "CFO Analitika",
       subtitle: "ROI, Qənaət və STP Metrikaları",
       icon: BarChart3,
+    },
+    {
+      id: "proof",
+      label: "Niyə OCR deyil?",
+      subtitle: "Canlı yan-yana müqayisə sübutu",
+      icon: Microscope,
+      badge: "Sübut",
     },
     {
       id: "erp",

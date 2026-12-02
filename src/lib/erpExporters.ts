@@ -1,5 +1,150 @@
 import { COMPANY_PROFILE } from "@/data/mockErpDb";
-import type { AuditResult } from "@/types/invoice";
+import type { AuditResult, AuditTrailEntry } from "@/types/invoice";
+
+/**
+ * Stamped into every exported document. Industrial audit requires knowing which
+ * ruleset produced a posting, so bump this whenever auditEngine rules change.
+ */
+export const AUDIT_ENGINE_VERSION = "FakturaGuard-AuditEngine/1.1.0";
+
+/**
+ * Builds a complete, human-readable traceability log of every rule the engine
+ * executed against this invoice — which documents it compared, what each rule
+ * concluded, and how each supplier line was resolved to an ERP SKU.
+ *
+ * This is what separates an auditable posting from an opaque one: a tax
+ * inspector or internal auditor opening the 1C document a year later can see
+ * exactly why the payment was approved or blocked, without rerunning anything.
+ */
+export function buildAuditTrail(audit: AuditResult): AuditTrailEntry[] {
+  const t: AuditTrailEntry[] = [];
+  const inv = audit.invoice;
+
+  t.push({
+    ruleCode: "R0-EXTRACT",
+    ruleNameAz: "Multimodal oxunuş",
+    scope: "Sənəd",
+    result: "PASS",
+    detail: `Mənbə: ${inv.extractionEngine || "naməlum"}. ${
+      inv.lineItems.length
+    } sətir, valyuta ${inv.currency}, MB məzənnəsi ${audit.mathSummary.cbarRate}.`,
+  });
+
+  t.push({
+    ruleCode: "R2-DUPLICATE",
+    ruleNameAz: "Təkrar ödəniş yoxlaması",
+    scope: "Sənəd",
+    result: audit.duplicateMatch ? "FAIL" : "PASS",
+    detail: audit.duplicateMatch
+      ? `${audit.duplicateMatch.invoiceNumber} artıq ${audit.duplicateMatch.paidDate} tarixində ödənilib (${audit.duplicateMatch.erpDocNumber}).`
+      : `${inv.invoiceNumber} + VÖEN ${inv.supplierVoen} ödənilmiş fakturalar reyestrində tapılmadı.`,
+    impactAzn: audit.duplicateMatch ? audit.totalLeakageWithVatAzn : 0,
+  });
+
+  const ms = audit.mathSummary;
+  t.push({
+    ruleCode: "R1-MATH",
+    ruleNameAz: "Deterministik riyazi qalxan",
+    scope: "Sənəd",
+    result: ms.hasMathDiscrepancy ? "FAIL" : "PASS",
+    detail: `Yenidən hesablandı: ${ms.calculatedSubtotal.toFixed(2)} + ${
+      inv.vatRate
+    }% ƏDV ${ms.calculatedVat.toFixed(2)} = ${ms.calculatedGrandTotal.toFixed(
+      2
+    )} ${inv.currency}. Fakturada: ${inv.grandTotal.toFixed(2)} ${inv.currency}.`,
+  });
+
+  t.push({
+    ruleCode: "R3/R4-3WAY",
+    ruleNameAz: "3-tərəfli üzləşdirmə bazası",
+    scope: "Sənəd",
+    result: audit.matchedPo && audit.matchedGrn ? "PASS" : "WARN",
+    detail: `Satınalma Sifarişi: ${
+      audit.matchedPo?.poNumber || "TAPILMADI"
+    } • Anbar Qəbul Aktı: ${audit.matchedGrn?.grnNumber || "TAPILMADI"}${
+      audit.matchedGrn ? ` (${audit.matchedGrn.warehouseManager})` : ""
+    }`,
+  });
+
+  for (const line of audit.auditedLines) {
+    const tag = `Sətir #${line.lineNumber}`;
+
+    t.push({
+      ruleCode: "R5-SKU",
+      ruleNameAz: "Semantik SKU uyğunlaşdırma",
+      scope: tag,
+      result: line.mappedSkuCode ? "PASS" : "WARN",
+      detail: line.mappedSkuCode
+        ? `"${line.rawDescription}" → ${line.mappedSkuCode} (${
+            line.erpName
+          }). Bal: ${line.skuMatchScore ?? "-"}/100. Əsas: ${
+            line.skuMatchNote ?? "-"
+          }`
+        : `"${line.rawDescription}" kataloqda tapılmadı — mühasib təsdiqi tələb olunur.`,
+    });
+
+    if (line.conversionFactor !== 1 || line.conversionNote) {
+      t.push({
+        ruleCode: "R5-UOM",
+        ruleNameAz: "Ölçü vahidi çevrilməsi",
+        scope: tag,
+        result: "PASS",
+        detail:
+          line.conversionNote ||
+          `${line.rawQuantity} ${line.rawUnit} × ${line.conversionFactor} = ${line.normalizedQty} ${line.normalizedUnit}`,
+      });
+    }
+
+    if (line.contractedUnitPriceAzn !== null) {
+      t.push({
+        ruleCode: "R3-PRICE",
+        ruleNameAz: "Müqavilə qiyməti yoxlaması",
+        scope: tag,
+        result: line.priceOverchargeAzn > 0 ? "FAIL" : "PASS",
+        detail: `Faktiki ${line.effectiveBaseUnitPriceAzn.toFixed(
+          2
+        )} AZN/${line.normalizedUnit} ↔ müqavilə ${line.contractedUnitPriceAzn.toFixed(
+          2
+        )} AZN/${line.normalizedUnit}`,
+        impactAzn: line.priceOverchargeAzn,
+      });
+    } else {
+      t.push({
+        ruleCode: "R6-OFFCONTRACT",
+        ruleNameAz: "Müqavilə əhatəsi",
+        scope: tag,
+        result: line.mappedSkuCode ? "WARN" : "SKIP",
+        detail: line.mappedSkuCode
+          ? `${line.mappedSkuCode} aktiv PO-da yoxdur — qiymət yoxlaması aparıla bilmir.`
+          : "SKU təyin edilmədiyi üçün qiymət yoxlaması atlandı.",
+      });
+    }
+
+    if (line.grnReceivedQty !== null) {
+      t.push({
+        ruleCode: "R4-QTY",
+        ruleNameAz: "Anbar qəbulu yoxlaması",
+        scope: tag,
+        result: line.qtyShortageBaseUnits > 0 ? "FAIL" : "PASS",
+        detail: `Fakturada ${line.normalizedQty} ${line.normalizedUnit} ↔ anbara daxil olan ${line.grnReceivedQty} ${line.normalizedUnit}`,
+        impactAzn: line.qtyShortageAzn,
+      });
+    }
+  }
+
+  t.push({
+    ruleCode: "R8-DECISION",
+    ruleNameAz: "Yekun qərar",
+    scope: "Sənəd",
+    result: audit.status === "GREEN" ? "PASS" : audit.status === "YELLOW" ? "WARN" : "FAIL",
+    detail: `${audit.statusLabelAz} — təsdiqlənən ödəniş ${audit.mathSummary.approvedPayableGrossAzn.toFixed(
+      2
+    )} AZN (ƏDV daxil), bloklanan ${audit.totalLeakageWithVatAzn.toFixed(2)} AZN.`,
+    impactAzn: audit.totalLeakageWithVatAzn,
+  });
+
+  return t;
+}
 
 function escapeXml(str: string): string {
   return str
@@ -45,10 +190,30 @@ export function generate1CXml(audit: AuditResult): string {
     )
     .join("\n");
 
+  const trail = buildAuditTrail(audit);
+  const auditTrailXml = `    <AuditJurnalı MühərrikVersiyası="${escapeXml(
+    AUDIT_ENGINE_VERSION
+  )}" QaydaSayı="${trail.length}">
+${trail
+  .map(
+    (e) => `      <Qayda kod="${escapeXml(e.ruleCode)}" nəticə="${
+      e.result
+    }" sahə="${escapeXml(e.scope)}"${
+      e.impactAzn !== undefined && e.impactAzn > 0
+        ? ` təsirAZN="${e.impactAzn.toFixed(2)}"`
+        : ""
+    }>
+        <Ad>${escapeXml(e.ruleNameAz)}</Ad>
+        <Təfərrüat>${escapeXml(e.detail)}</Təfərrüat>
+      </Qayda>`
+  )
+  .join("\n")}
+    </AuditJurnalı>`;
+
   return `<?xml version="1.0" encoding="UTF-8"?>
 <KommersiyaMəlumatı Versiya="2.08" Формат="1C:Mühasibatlıq_AZ_8.3" YaranmaTarixi="${
     audit.processedAt
-  }">
+  }" AuditMühərriki="${escapeXml(AUDIT_ENGINE_VERSION)}">
   <Sənəd>
     <İdentifikator>${escapeXml(audit.auditId)}</İdentifikator>
     <SənədNövü>MallarınVəXidmətlərinDaxilOlması</SənədNövü>
@@ -79,6 +244,7 @@ export function generate1CXml(audit: AuditResult): string {
     <MallarCədvəli>
 ${linesXml}
     </MallarCədvəli>
+${auditTrailXml}
   </Sənəd>
 </KommersiyaMəlumatı>`;
 }
@@ -99,6 +265,8 @@ export function generateExcelCsv(audit: AuditResult): string {
     "Techizatci_Mal_Adi",
     "ERP_SKU_Kodu",
     "ERP_Nomenklatura_Adi",
+    "SKU_Uygunluq_Bali",
+    "SKU_Uygunluq_Esasi",
     "Muhasibat_Hesabi",
     "Ilkin_Miqdar",
     "Ilkin_Vahid",
@@ -110,6 +278,7 @@ export function generateExcelCsv(audit: AuditResult): string {
     "EDV_18_Faiz",
     "Audit_Statusu",
     "Qeyd",
+    "Audit_Muherrik_Versiyasi",
   ];
 
   const escapeCsvCell = (val: string | number | null | undefined): string => {
@@ -131,6 +300,8 @@ export function generateExcelCsv(audit: AuditResult): string {
     line.rawDescription,
     line.mappedSkuCode || "UNMAPPED",
     line.erpName || "",
+    line.skuMatchScore !== null ? line.skuMatchScore : "",
+    line.skuMatchNote || "",
     line.glAccount || "205",
     line.rawQuantity,
     line.rawUnit,
@@ -144,6 +315,7 @@ export function generateExcelCsv(audit: AuditResult): string {
     ((line.calculatedLineTotal * inv.vatRate) / 100).toFixed(2),
     line.lineStatus,
     line.statusNote,
+    AUDIT_ENGINE_VERSION,
   ]);
 
   const csvBody = [
@@ -168,9 +340,11 @@ export function generateSapOdooPayload(audit: AuditResult) {
     auditMetadata: {
       auditId: audit.auditId,
       processedAt: audit.processedAt,
+      auditEngineVersion: AUDIT_ENGINE_VERSION,
       triageStatus: audit.status,
       mathShieldVerified: !audit.mathSummary.hasMathDiscrepancy,
       leakageBlockedAzn: audit.totalLeakageBlockedAzn,
+      leakageBlockedWithVatAzn: audit.totalLeakageWithVatAzn,
     },
     header: {
       vendorInvoiceNumber: inv.invoiceNumber,
@@ -199,6 +373,16 @@ export function generateSapOdooPayload(audit: AuditResult) {
       unitPriceAzn: line.effectiveBaseUnitPriceAzn,
       netAmount: line.calculatedLineTotal,
       threeWayMatchStatus: line.lineStatus,
+      skuMatchScore: line.skuMatchScore,
+      skuMatchReason: line.skuMatchNote,
+    })),
+    auditTrail: buildAuditTrail(audit).map((e) => ({
+      ruleCode: e.ruleCode,
+      ruleName: e.ruleNameAz,
+      scope: e.scope,
+      result: e.result,
+      detail: e.detail,
+      financialImpactAzn: e.impactAzn ?? 0,
     })),
   };
 }
