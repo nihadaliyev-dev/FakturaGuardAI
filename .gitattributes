@@ -1,0 +1,36 @@
+# Bütün mətn faylları repozitoriyada LF ilə saxlanılır.
+# Windows-da işləyərkən Git onları avtomatik CRLF-ə çevirir, commit zamanı isə
+# yenidən LF-ə qaytarır — beləliklə macOS / Linux-da klonlayan komanda yoldaşı
+# və ya münsif "bütün fayl dəyişib" kimi saxta diff görmür.
+* text=auto eol=lf
+
+# Azərbaycan hərfləri (ə, ğ, ı, ş) və Kiril üçün diff-i düzgün göstər.
+*.ts   text diff=typescript
+*.tsx  text diff=typescript
+*.css  text diff=css
+*.md   text
+*.json text
+*.py   text diff=python
+*.cjs  text
+*.mjs  text
+*.yml  text
+*.yaml text
+
+# Shell skriptləri həmişə LF olmalıdır (CRLF onları Linux-da sındırır).
+*.sh text eol=lf
+
+# İkili fayllar — sətir sonluqlarına toxunma, diff etməyə çalışma.
+*.pdf  binary
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.webp binary
+*.gif  binary
+*.ico  binary
+*.woff  binary
+*.woff2 binary
+*.ttf   binary
+*.otf   binary
+
+# package-lock.json avtomatik yaradılır — kod baxışında diff-i gizlət.
+package-lock.json -diff linguist-generated=true

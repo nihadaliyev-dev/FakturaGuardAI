@@ -1,0 +1,52 @@
+name: CI
+
+# FakturaGuard AI — hər push və pull request-də audit mühərriki yoxlanılır.
+# API açarı TƏLƏB OLUNMUR: `process.env` yalnız sorğu işləyicilərinin (route
+# handler) içində oxunur, build zamanı yox. Testlər isə tamamilə deterministikdir
+# və heç bir şəbəkə sorğusu göndərmir.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Eyni branch-a ardıcıl push edilərsə, köhnə işi dayandır.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Tiplər · Testlər · Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Kodu yüklə
+        uses: actions/checkout@v4
+
+      - name: Node.js 24 qur
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Asılılıqları quraşdır
+        run: npm ci
+
+      - name: Təhlükəsizlik auditi (yüksək səviyyəli zəifliklər)
+        run: npm audit --audit-level=high
+
+      - name: TypeScript tip yoxlaması
+        run: npm run typecheck
+
+      - name: Audit mühərriki regres testləri (21 test)
+        run: npm test
+
+      - name: Produksiya build-i
+        run: npm run build
