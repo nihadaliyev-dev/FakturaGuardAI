@@ -17,7 +17,8 @@
  */
 
 import { generate1CXml } from "@/lib/erpExporters";
-import type { AuditResult } from "@/types/invoice";
+import type { CatalogItem } from "@/lib/catalogSource";
+import type { AuditResult, BaseUnit } from "@/types/invoice";
 
 export interface OneCConfig {
   baseUrl: string;
@@ -153,6 +154,81 @@ async function findFirst(
   }
   const json = (await res.json()) as { value?: OneCRef[] };
   return json.value?.[0] ?? null;
+}
+
+/**
+ * Reads `Справочник.Номенклатура` so the composer can price a document against
+ * the live 1C catalogue instead of the demo one.
+ *
+ * Reading is the easy half of the integration — a GET with no master-data
+ * consequences — which is why the catalogue source is the right place to start
+ * when wiring a new ERP. The mapping below is the stock 1C:Бухгалтерия field
+ * set; a modified configuration needs these names remapped.
+ */
+export async function fetchOneCCatalog(): Promise<{
+  items: CatalogItem[];
+  error: string | null;
+}> {
+  const cfg = readOneCConfig();
+  if (!cfg) return { items: [], error: null };
+
+  try {
+    const res = await odataFetch(
+      cfg,
+      `/${cfg.itemEntity}?$filter=${encodeURIComponent(
+        "DeletionMark eq false"
+      )}&$top=500&$format=json`
+    );
+    if (!res.ok) {
+      return { items: [], error: `1C kataloqu oxunmadı: HTTP ${res.status}` };
+    }
+
+    const json = (await res.json()) as { value?: OneCCatalogRow[] };
+    const items: CatalogItem[] = (json.value ?? [])
+      .filter((r) => r.Артикул || r.Code)
+      .map((r) => ({
+        skuCode: String(r.Артикул || r.Code),
+        erpName: String(r.Description ?? r.Артикул ?? r.Code),
+        category: String(r.ВидНоменклатуры ?? "1C nomenklaturası"),
+        baseUnit: mapOneCUnit(r.ЕдиницаИзмерения),
+        glAccount: "205 - Xammal və materiallar",
+        standardPriceAzn: Number(r.Цена ?? 0),
+        aliases: [String(r.НаименованиеПолное ?? "")].filter(Boolean),
+        // 1C carries packaging in a separate register; absent it, no multiplier
+        // is invented — the composer shows the raw unit instead.
+        conversionRules: [],
+      }));
+
+    return { items, error: null };
+  } catch (err) {
+    return {
+      items: [],
+      error: `1C kataloqu oxunmadı: ${
+        err instanceof Error ? err.message : "naməlum xəta"
+      }`,
+    };
+  }
+}
+
+interface OneCCatalogRow {
+  Ref_Key?: string;
+  Code?: string;
+  Артикул?: string;
+  Description?: string;
+  НаименованиеПолное?: string;
+  ВидНоменклатуры?: string;
+  ЕдиницаИзмерения?: string;
+  Цена?: number;
+}
+
+/** 1C unit names → the five base units this engine normalises to. */
+function mapOneCUnit(value: string | undefined): BaseUnit {
+  const v = (value ?? "").toLowerCase();
+  if (v.includes("литр") || v.includes("л")) return "litr";
+  if (v.includes("кг") || v.includes("килограмм")) return "kq";
+  if (v.includes("метр") || v.includes("м")) return "metr";
+  if (v.includes("компл")) return "dəst";
+  return "ədəd";
 }
 
 /**

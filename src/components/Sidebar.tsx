@@ -8,6 +8,7 @@ import {
   Database,
   Microscope,
   Factory,
+  PencilRuler,
 } from "lucide-react";
 import type { AppTab } from "@/types/invoice";
 
@@ -32,6 +33,13 @@ export const NAV_ITEMS: NavItem[] = [
     label: "Faktura emalı",
     subtitle: "3-tərəfli audit və üzləşdirmə",
     icon: FileSearch,
+  },
+  {
+    id: "compose",
+    label: "Sənəd qurucusu",
+    subtitle: "Səhvin qarşısını əvvəldən al",
+    icon: PencilRuler,
+    badge: "Yeni",
   },
   {
     id: "analytics",

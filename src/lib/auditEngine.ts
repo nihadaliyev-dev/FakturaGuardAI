@@ -52,7 +52,7 @@ const MIN_ACCEPT_SCORE = 30;
  * Cyrillic is deliberately NOT transliterated — it is a different script, not
  * an accent, and the catalogue carries explicit Russian aliases for it.
  */
-function foldText(value: string): string {
+export function foldText(value: string): string {
   return value
     .toLowerCase()
     .replace(/ə/g, "e")

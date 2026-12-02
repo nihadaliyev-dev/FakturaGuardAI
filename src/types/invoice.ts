@@ -1,4 +1,4 @@
-export type AppTab = "audit" | "analytics" | "proof" | "erp";
+export type AppTab = "audit" | "compose" | "analytics" | "proof" | "erp";
 
 export type ProcessingMode = "demo" | "live";
 

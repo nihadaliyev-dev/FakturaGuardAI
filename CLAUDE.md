@@ -39,7 +39,10 @@ npm test           # 49 regression tests: audit engine, exporters, ROI, OCR base
 | `src/lib/auditEngine.ts` | **The crown jewel.** Pure TS. All math + 3-way match. No LLM. |
 | `src/lib/aiExtractor.ts` | Vision extraction (Gemini → OpenAI fallback → demo cache), zod-validated |
 | `src/lib/erpExporters.ts` | **Real CommerceML 2.08** XML, Logo/Excel CSV (UTF-8 BOM), SAP S/4HANA JSON + `buildAuditTrail()` |
-| `src/lib/onecClient.ts` | Live 1C:Предприятие 8 OData client. Env-gated; falls back to a *labelled* simulation. |
+| `src/lib/onecClient.ts` | Live 1C:Предприятие 8 OData client (push + catalogue read). Env-gated; falls back to a *labelled* simulation. |
+| `src/lib/documentBuilder.ts` | **Preventive half.** Live guards while an accountant types. Adds no arithmetic — delegates to `auditEngine`. |
+| `src/lib/catalogSource.ts` | One `CatalogItem` shape, two sources: mock ERP and live 1C. SAP is a third implementation, not a rewrite. |
+| `src/components/DocumentComposer.tsx` | "Sənəd qurucusu" tab — catalogue picker, contract prices, computed totals |
 | `src/lib/roiModel.ts` | Pure ROI model behind the CFO sliders. No hidden constants. |
 | `src/lib/ocrBaseline.ts` | Naive OCR/template algorithm, kept executable for the proof screen. **Never call from the audit path.** |
 | `src/data/mockErpDb.ts` | 16 SKUs, 4 POs, 4 GRNs, 3 paid invoices, CBAR rates |
@@ -173,6 +176,42 @@ knows nothing about this product still imports the document.
 Untestable from this repo: no licensed 1C server here. Verify by publishing a 1C
 base on a web server with OData enabled and pointing `ONEC_ODATA_URL` at it.
 
+### Document composer (`documentBuilder.ts`, `DocumentComposer.tsx`)
+
+The other half of the same engine. `auditEngine.ts` catches an error after a
+supplier billed it; this stops the plant's own accountant creating one. The
+pitch line is **one engine, two directions in time** — prevention and detection
+are not two features.
+
+Hard rules, each covered by a test:
+
+1. **It adds no arithmetic.** `evaluateDraft()` produces guards; totals come out
+   of the same `qty × price` / VAT-once path, and `auditDraft()` feeds the draft
+   straight into `runDeterministicAudit()`. A test asserts the composer's
+   `subtotal`/`grandTotal` survive the audit engine's own recomputation with
+   `hasMathDiscrepancy === false`. If those two could disagree, one is lying.
+2. **Unit conversion goes through `resolveConversion()`**, packaging-rule order
+   and all. The composer must not have a looser idea of a "qutu" than the
+   auditor — that asymmetry is the 100× bug in a new costume.
+3. **A pasted free-text line resolves through `matchSku()`**, not a second
+   matcher, so the composer lands on exactly the SKU the auditor would.
+   `searchCatalog()` is separate and deliberately looser — it is a *picker*, a
+   human confirms every selection, so ranking there carries no audit weight.
+4. **No SKU, no document.** `SKU_UNRESOLVED` is a BLOCK, same invariant as the
+   audit path.
+5. **Totals are never typed.** The accountant has no subtotal field, so a
+   subtotal can never be wrong. Guard severity is a decision: BLOCK stops the
+   document, WARN wants a human, INFO is evidence (conversions) that would
+   otherwise be worked out on paper.
+
+`guard.fix` is a one-click correction and is only emitted when the right value
+is unambiguous (contract price, PO quantity, GRN quantity). A test applies each
+offered fix and asserts the guard clears — a fix that does not fix is worse than
+no fix.
+
+`preventedOverpaymentAzn` is display-only, like the anomaly impacts: it is the
+sum of per-line overcharges in AZN and must never be added to a total.
+
 ### ROI model (`src/lib/roiModel.ts`, `CfoDashboard.tsx`)
 
 The CFO panel used to print `baseAudited = 142`, `baseHoursSaved = 59.5` and an
@@ -296,6 +335,14 @@ returns the trap sample for any unrecognised upload. Filenames deliberately avoi
 `841`, `clean`, `temiz`, `101`, `standart`, which that function pattern-matches.
 
 ## Known gaps (not yet implemented)
+
+- The composer's guards read contract/warehouse data from `mockErpDb` directly,
+  not through `CatalogSource`. Only the product catalogue has a live 1C path;
+  POs and GRNs are still demo-only, so a live 1C catalogue is priced against
+  demo contracts. Fix before claiming end-to-end live operation.
+- `searchCatalog()` is a second, looser scorer alongside `matchSku()`. That is
+  deliberate (picker vs. automatic match) but means catalogue search quality is
+  not covered by the SKU-matching tests.
 
 - The live 1C path has **never been run against a real 1C server** — there is no
   licensed instance in this environment. The code is real and the failure modes

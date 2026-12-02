@@ -19,6 +19,15 @@ import {
   summarizeLeakageByCategory,
 } from "@/lib/auditEngine";
 import { computeRoi, DEFAULT_ROI_ASSUMPTIONS } from "@/lib/roiModel";
+import {
+  auditDraft,
+  autoResolveDescription,
+  evaluateDraft,
+  searchCatalog,
+} from "@/lib/documentBuilder";
+import type { DraftDocument } from "@/lib/documentBuilder";
+import { MOCK_CATALOG } from "@/lib/catalogSource";
+import { PURCHASE_ORDERS } from "@/data/mockErpDb";
 import { naiveOcrMatch, naiveBlobConversion } from "@/lib/ocrBaseline";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -843,5 +852,176 @@ describe("OCR baseline contrast (proof screen)", () => {
       "utf8"
     );
     assert.equal(engineSource.includes("ocrBaseline"), false);
+  });
+});
+
+// --------------------------------------------------------------------------
+// Document composer — the preventive half. Its whole claim is that it adds no
+// new arithmetic, so the tests that matter are the ones proving it agrees with
+// the audit engine rather than reimplementing it.
+// --------------------------------------------------------------------------
+
+const COMPOSER_PO = PURCHASE_ORDERS[0];
+
+function draftFromContract(
+  overrides: Partial<DraftDocument> = {}
+): DraftDocument {
+  return {
+    documentNumber: "DOC-TEST-0001",
+    documentDate: "2026-12-01",
+    supplierName: COMPOSER_PO.supplierName,
+    supplierVoen: COMPOSER_PO.supplierVoen,
+    poNumber: COMPOSER_PO.poNumber,
+    currency: COMPOSER_PO.currency,
+    vatRate: 18,
+    lines: COMPOSER_PO.contractedItems.map((i, idx) => ({
+      id: `l${idx}`,
+      skuCode: i.skuCode,
+      description: i.erpName,
+      rawQuantity: i.orderedQty,
+      rawUnit: i.unit,
+      unitPrice: i.contractedUnitPrice,
+    })),
+    ...overrides,
+  };
+}
+
+describe("document composer", () => {
+  it("passes a document built straight from the contract", () => {
+    const ev = evaluateDraft(draftFromContract(), MOCK_CATALOG);
+    assert.equal(ev.blockingCount, 0);
+    assert.equal(ev.preventedOverpaymentAzn, 0);
+    assert.notEqual(ev.subtotal, 0);
+  });
+
+  it("computes totals instead of trusting a typed figure, VAT applied once", () => {
+    const draft = draftFromContract();
+    const ev = evaluateDraft(draft, MOCK_CATALOG);
+    const expectedSubtotal = draft.lines.reduce(
+      (s, l) => s + Math.round((l.rawQuantity * l.unitPrice + Number.EPSILON) * 100) / 100,
+      0
+    );
+    assert.equal(ev.subtotal, Math.round((expectedSubtotal + Number.EPSILON) * 100) / 100);
+    assert.equal(ev.vatAmount, Math.round((ev.subtotal * 0.18 + Number.EPSILON) * 100) / 100);
+    assert.equal(ev.grandTotal, Math.round((ev.subtotal + ev.vatAmount + Number.EPSILON) * 100) / 100);
+  });
+
+  it("blocks a price above the contract and offers the contract price as the fix", () => {
+    const draft = draftFromContract();
+    const contracted = draft.lines[0].unitPrice;
+    draft.lines[0].unitPrice = contracted * 1.25;
+
+    const ev = evaluateDraft(draft, MOCK_CATALOG);
+    const guard = ev.guards.find((g) => g.code === "PRICE_ABOVE_CONTRACT");
+    assert.ok(guard, "overcharge must be blocked before the document exists");
+    assert.equal(guard?.severity, "BLOCK");
+    assert.equal(guard?.fix?.field, "unitPrice");
+    assert.equal(guard?.fix?.value, contracted);
+    assert.ok(ev.preventedOverpaymentAzn > 0);
+
+    // Applying the offered fix clears it — a fix that does not fix is a lie.
+    draft.lines[0].unitPrice = guard!.fix!.value;
+    const after = evaluateDraft(draft, MOCK_CATALOG);
+    assert.equal(
+      after.guards.some((g) => g.code === "PRICE_ABOVE_CONTRACT"),
+      false
+    );
+  });
+
+  it("blocks ordering more than the contract covers", () => {
+    const draft = draftFromContract();
+    draft.lines[0].rawQuantity = draft.lines[0].rawQuantity * 2;
+    const ev = evaluateDraft(draft, MOCK_CATALOG);
+    const guard = ev.guards.find((g) => g.code === "QTY_ABOVE_PO");
+    assert.equal(guard?.severity, "BLOCK");
+  });
+
+  it("never lets an unidentified line become a document", () => {
+    const draft = draftFromContract({
+      lines: [
+        {
+          id: "x",
+          skuCode: null,
+          description: "naməlum hissə",
+          rawQuantity: 5,
+          rawUnit: "ədəd",
+          unitPrice: 10,
+        },
+      ],
+    });
+    const ev = evaluateDraft(draft, MOCK_CATALOG);
+    assert.equal(ev.status, "RED");
+    assert.ok(ev.guards.some((g) => g.code === "SKU_UNRESOLVED"));
+  });
+
+  it("refuses an empty document", () => {
+    const ev = evaluateDraft(draftFromContract({ lines: [] }), MOCK_CATALOG);
+    assert.ok(ev.guards.some((g) => g.code === "EMPTY_DOCUMENT"));
+    assert.equal(ev.status, "RED");
+  });
+
+  it("applies the packaging rule, so a box is never billed as a piece", () => {
+    const boxed = MOCK_CATALOG.find((c) =>
+      c.conversionRules.some((r) => r.factorToBase > 1)
+    );
+    assert.ok(boxed, "catalogue must carry at least one packaging rule");
+    const rule = boxed!.conversionRules.find((r) => r.factorToBase > 1)!;
+
+    const draft = draftFromContract({
+      lines: [
+        {
+          id: "b",
+          skuCode: boxed!.skuCode,
+          description: boxed!.erpName,
+          rawQuantity: 2,
+          rawUnit: rule.rawUnitKeywords[0],
+          unitPrice: 1,
+        },
+      ],
+    });
+    const ev = evaluateDraft(draft, MOCK_CATALOG);
+    assert.equal(ev.lines[0].normalizedQty, 2 * rule.factorToBase);
+    assert.ok(ev.guards.some((g) => g.code === "UNIT_CONVERTED"));
+  });
+
+  it("agrees with the audit engine — one engine, not two", () => {
+    const draft = draftFromContract();
+    const ev = evaluateDraft(draft, MOCK_CATALOG);
+    const verdict = auditDraft(draft, ev);
+
+    // The composer's totals survive the audit engine's own recomputation.
+    assert.equal(verdict.mathSummary.hasMathDiscrepancy, false);
+    assert.equal(verdict.mathSummary.calculatedSubtotal, ev.subtotal);
+    assert.equal(verdict.mathSummary.calculatedGrandTotal, ev.grandTotal);
+    // A document built from the contract leaks nothing.
+    assert.equal(verdict.totalLeakageBlockedAzn, 0);
+  });
+
+  it("resolves a pasted Russian supplier line to the same SKU the auditor would", () => {
+    const auto = autoResolveDescription("Масло гидравл. 20л канистр", "шт", 5);
+    assert.equal(auto?.skuCode, "SKU-2041");
+    assert.equal(
+      auto?.skuCode,
+      matchSku({
+        lineNumber: 1,
+        rawDescription: "Масло гидравл. 20л канистр",
+        rawQuantity: 5,
+        rawUnit: "шт",
+        unitPrice: 0,
+        lineTotal: 0,
+        mappedSkuCode: null,
+        normalizedQty: 5,
+        normalizedUnit: "шт",
+        conversionFactor: 1,
+        conversionNote: null,
+        confidenceScore: 100,
+      })?.sku.skuCode
+    );
+  });
+
+  it("searches the catalogue past Azerbaijani diacritics", () => {
+    const hits = searchCatalog("hidravlik yag", MOCK_CATALOG);
+    assert.ok(hits.some((h) => h.skuCode === "SKU-2041"));
+    assert.equal(searchCatalog("a", MOCK_CATALOG).length, 0); // too short to guess
   });
 });

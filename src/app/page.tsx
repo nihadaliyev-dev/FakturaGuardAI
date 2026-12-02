@@ -17,6 +17,7 @@ import DisputeModal from "@/components/DisputeModal";
 import ErpExportModal from "@/components/ErpExportModal";
 import CfoDashboard, { BASELINE_HISTORY } from "@/components/CfoDashboard";
 import OcrComparison from "@/components/OcrComparison";
+import DocumentComposer from "@/components/DocumentComposer";
 import ErpDatabaseViewer from "@/components/ErpDatabaseViewer";
 import type { SampleScenarioId } from "@/data/sampleInvoices";
 import {
@@ -423,6 +424,8 @@ export default function HomePage() {
               onJumpToAudit={() => setActiveTab("audit")}
             />
           )}
+
+          {activeTab === "compose" && <DocumentComposer />}
 
           {activeTab === "proof" && <OcrComparison />}
 
