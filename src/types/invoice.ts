@@ -1,0 +1,228 @@
+export type AppTab = "audit" | "analytics" | "erp";
+
+export type ProcessingMode = "demo" | "live";
+
+export type TrafficLightStatus = "GREEN" | "YELLOW" | "RED";
+
+export type CurrencyCode = "AZN" | "USD" | "EUR" | "TRY";
+
+export type BaseUnit = "litr" | "ədəd" | "kq" | "metr" | "dəst";
+
+export interface UnitConversionRule {
+  rawUnitKeywords: string[];
+  factorToBase: number;
+  ruleLabel: string;
+}
+
+export interface ErpSku {
+  skuCode: string;
+  erpName: string;
+  category: string;
+  baseUnit: BaseUnit;
+  glAccount: string;
+  standardPriceAzn: number;
+  aliases: string[];
+  conversionRules: UnitConversionRule[];
+}
+
+export interface PurchaseOrderLine {
+  skuCode: string;
+  erpName: string;
+  orderedQty: number;
+  unit: BaseUnit;
+  contractedUnitPrice: number; // per baseUnit in PO currency
+}
+
+export interface PurchaseOrder {
+  poNumber: string;
+  poDate: string;
+  supplierName: string;
+  supplierVoen: string;
+  currency: CurrencyCode;
+  deliveryLocation: string;
+  paymentTerms: string;
+  status: "ACTIVE" | "PARTIAL" | "CLOSED";
+  contractedItems: PurchaseOrderLine[];
+}
+
+export interface WarehouseGrnLine {
+  skuCode: string;
+  erpName: string;
+  orderedQty: number;
+  receivedQty: number; // in baseUnit
+  unit: BaseUnit;
+  inspectionNote: string;
+}
+
+export interface WarehouseGrn {
+  grnNumber: string;
+  poNumber: string;
+  receivedDate: string;
+  warehouseManager: string;
+  warehouseName: string;
+  items: WarehouseGrnLine[];
+}
+
+export interface HistoricalInvoice {
+  invoiceNumber: string;
+  supplierName: string;
+  supplierVoen: string;
+  poNumber: string;
+  invoiceDate: string;
+  paidDate: string;
+  totalAmountAzn: number;
+  erpDocNumber: string;
+}
+
+export interface ExtractedLineItem {
+  lineNumber: number;
+  rawDescription: string;
+  rawQuantity: number;
+  rawUnit: string;
+  unitPrice: number; // billed unit price per rawUnit
+  lineTotal: number; // supplier printed line total
+  mappedSkuCode: string | null;
+  normalizedQty: number; // in ERP baseUnit
+  normalizedUnit: string;
+  conversionFactor: number; // normalizedQty = rawQuantity * conversionFactor
+  conversionNote: string | null;
+  confidenceScore: number; // 0-100
+}
+
+export interface ExtractedInvoice {
+  invoiceNumber: string;
+  invoiceDate: string;
+  supplierName: string;
+  supplierVoen: string;
+  supplierIban?: string;
+  poNumber: string;
+  grnNumber?: string;
+  currency: CurrencyCode;
+  subtotal: number;
+  vatRate: number;
+  vatAmount: number;
+  grandTotal: number;
+  lineItems: ExtractedLineItem[];
+  sourceType:
+    | "sample-clean"
+    | "sample-trap"
+    | "sample-duplicate"
+    | "sample-yellow"
+    | "upload";
+  extractionEngine?: string;
+}
+
+export type AnomalySeverity = "CRITICAL" | "WARNING" | "INFO";
+
+export type AnomalyType =
+  | "PRICE_OVERCHARGE"
+  | "QTY_SHORTAGE"
+  | "MATH_ERROR"
+  | "VAT_ERROR"
+  | "DUPLICATE_INVOICE"
+  | "UNMAPPED_SKU"
+  | "LOW_CONFIDENCE"
+  | "UNIT_CONVERTED"
+  | "OFF_CONTRACT_ITEM"
+  | "INVALID_QUANTITY";
+
+export interface AuditAnomaly {
+  id: string;
+  type: AnomalyType;
+  severity: AnomalySeverity;
+  lineNumber?: number;
+  skuCode?: string;
+  title: string;
+  description: string;
+  financialImpactAzn: number;
+  referenceDoc?: string;
+  expectedValue?: string;
+  actualValue?: string;
+}
+
+export interface AuditedLineItem extends ExtractedLineItem {
+  erpName: string | null;
+  glAccount: string | null;
+  calculatedLineTotal: number;
+  mathDiscrepancy: number;
+  effectiveBaseUnitPriceAzn: number;
+  contractedUnitPriceAzn: number | null;
+  poOrderedQty: number | null;
+  grnReceivedQty: number | null;
+  priceOverchargeAzn: number;
+  qtyShortageBaseUnits: number;
+  qtyShortageAzn: number;
+  lineStatus: TrafficLightStatus;
+  statusNote: string;
+}
+
+export interface AgentReasoningStep {
+  stepNumber: number;
+  timestamp: string;
+  phase: "VISION" | "SEMANTIC_SKU" | "MATH_SHIELD" | "THREE_WAY_MATCH" | "DECISION";
+  title: string;
+  detail: string;
+  status: "success" | "warning" | "error";
+  durationMs: number;
+}
+
+export interface AuditResult {
+  auditId: string;
+  processedAt: string;
+  status: TrafficLightStatus;
+  statusLabelAz: string;
+  statusSubtitleAz: string;
+  invoice: ExtractedInvoice;
+  auditedLines: AuditedLineItem[];
+  mathSummary: {
+    printedSubtotal: number;
+    calculatedSubtotal: number;
+    printedVat: number;
+    calculatedVat: number;
+    printedGrandTotal: number;
+    calculatedGrandTotal: number;
+    cbarRate: number;
+    calculatedGrandTotalAzn: number;
+    approvedPayableNetAzn: number;
+    approvedPayableGrossAzn: number;
+    hasMathDiscrepancy: boolean;
+  };
+  matchedPo: PurchaseOrder | null;
+  matchedGrn: WarehouseGrn | null;
+  duplicateMatch: HistoricalInvoice | null;
+  totalLeakageBlockedAzn: number;
+  totalLeakageWithVatAzn: number;
+  anomalies: AuditAnomaly[];
+  reasoningSteps: AgentReasoningStep[];
+}
+
+export interface DisputeDrafts {
+  az: {
+    subject: string;
+    emailBody: string;
+    whatsappBody: string;
+  };
+  ru: {
+    subject: string;
+    emailBody: string;
+    whatsappBody: string;
+  };
+  en: {
+    subject: string;
+    emailBody: string;
+    whatsappBody: string;
+  };
+  generatedBy: "live-ai" | "deterministic-template";
+}
+
+export interface ProcessedHistoryEntry {
+  id: string;
+  invoiceNumber: string;
+  supplierName: string;
+  poNumber: string;
+  processedAt: string;
+  grandTotalAzn: number;
+  leakageBlockedAzn: number;
+  status: TrafficLightStatus;
+  lineCount: number;
+}

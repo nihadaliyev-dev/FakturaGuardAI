@@ -1,0 +1,63 @@
+# FakturaGuard AI — Avtonom Satınalma və Hesab-Faktura Auditi Agenti
+
+> **Industry 4.0 Hackathon 2026 (Bakı, Azərbaycan)** üçün hazırlanmış sənaye səviyyəli **Multimodal AI + Deterministik Riyazi Qalxan + 3-Tərəfli Üzləşdirmə (PO / Anbar / Faktura)** platforması.
+
+---
+
+## Həll Etdiyimiz Sənaye Problemi
+
+İstehsalat müəssisələri hər ay yüzlərlə təchizatçı hesab-fakturası (PDF, e-Qaimə, əzik anbar fotoları, AZ/RU/EN dillərində xarici invoyslar) qəbul edir. Əsas maliyyə itkisi sadəcə məlumatların **1C / SAP / Logo** sistemlərinə əl ilə yığılması deyil:
+1. ** Dil və Ölçü Vahidi Uyğunsuzluğu:** Təchizatçının `"Масло гидравл. 20л канистр — 5 шт"` yazdığı malın zavod ERP-sində `SKU-2041 | Hidravlik Yağ ISO VG 46 | 100 litr` kimi uçota alınması.
+2. **Gizli Qiymət Şişirtməsi:** Müqavilədə (`PO`) `120.00 AZN` razılaşdırılmış ehtiyat hissəsinin fakturada `145.00 AZN` göstərilməsi.
+3. **Anbar Qəbul Kəsiri:** Fakturada `20 qutu (2,000 ədəd)` yazıldığı halda, Anbar Qəbul Aktında (`GRN`) faktiki `18 qutu (1,800 ədəd)` malın təhvil alınması.
+4. **Təkrar (Dublikat) Ödənişlər və ƏDV Xətaları.**
+
+---
+
+## Əsas Arxitektura Üstünlükləri
+
+- **Multimodal Faktura Çıxarışı:** `Gemini 2.5 Flash` və ya `GPT-4o` Vision vasitəsilə struktur `Zod` sxeminə uyğun oxunuş.
+- **Semantik SKU və Vahid Konvertasiyası:** AZ / RU / EN məhsul adlarını zavodun 16+ sənaye SKU kataloquna (`205`, `206`, `207` mühasibat hesabları) xəritələyir və qablaşdırma vahidlərini baza vahidinə çevirir.
+- **Deterministik Riyazi Qalxan (`src/lib/auditEngine.ts`):** LLM riyaziyyatına etibar edilmir — bütün `miqdar × vahid qiymət`, `Subtotal`, `18% ƏDV` və `Yekun` məbləğlər saf TypeScript mühərrikində yenidən hesablanır.
+- **3-Tərəfli Üzləşdirmə (3-Way Match):** Hər bir sətir aktiv **Satınalma Sifarişi (PO)**, **Anbar Qəbul Aktı (GRN)** və **Ödənilmiş Fakturalar Tarixçəsi** ilə tutuşdurulur.
+- **Müqavilədən Kənar Mal Nəzarəti:** Kataloqda mövcud olan, lakin aktiv PO-ya daxil olmayan məhsullar avtomatik təsdiqlənmir — müqavilə qiyməti olmadığı üçün onlar Satınalma Departamentinin təsdiqinə yönləndirilir (nəzarətsiz xərcin qarşısının alınması).
+- **Regres Test Örtüyü:** `npm test` — audit mühərriki üzrə **21 deterministik test** (demo rəqəmləri, vahid çevrilməsi, ƏDV hesabı, valyuta çevrilməsi və triaj bütövlüyü).
+- **İşıqfor Qərar Sistemi və Avtonom Hərəkət:**
+  - **YAŞIL (Avto-Təsdiq):** 100% uyğun → Bir-kliklə **1C:Mühasibatlıq 8.3 XML**, **Excel/Logo CSV (UTF-8 BOM)** və **SAP S/4HANA JSON API** eksportu.
+  - **SARI (Yoxlama):** Naməlum SKU və ya aşağı əminlik → Mühasib üçün cədvəldə birbaşa redaktə (*Human-in-the-Loop*).
+  - **QIRMIZI (Ödəniş Bloklandı):** Qiymət aşımı və ya anbar kəsiri → Ödənişi bloklayır və təchizatçıya **AZ / RU / EN** dillərində rəsmi **E-poçt və WhatsApp Etiraz Məktubu** yaradır.
+
+---
+
+## Quraşdırma və İşə Salma
+
+```bash
+# 1. Asılılıqları quraşdırın
+npm install
+
+# 2. (İstəyə bağlı) Canlı Vision AI üçün API açarı əlavə edin
+cp .env.example .env.local
+# .env.local daxilində GEMINI_API_KEY və ya OPENAI_API_KEY təyin edin.
+# Qeyd: API açarı olmasa belə, "Demo Sürətli Rejim" 100% işləkdir!
+
+# 3. İnkişaf serverini başladın
+npm run dev
+
+# 4. Audit mühərrikinin regres testlərini işə salın (21 test)
+npm test
+```
+
+Brauzerdə `http://localhost:3000` ünvanını açın.
+
+---
+
+## 3-Dəqiqəlik Səhnə Təqdimatı (Pitch) Ssenarisi
+
+1. **ERP Baza Şəffaflığı (20 san):** Sol menyudan **ERP Baza** bölməsini açıb münsiflərə zavodun aktiv müqavilələrini (`PO-2026-101`, `PO-2026-104`) və anbardar Rəşad Hüseynovun imzaladığı `GRN-2026-409` aktındakı `1,800 ədəd` faktiki qəbul qeydini göstərin.
+2. **Nümunə 1 — Təmiz Faktura (30 san):** **Faktura Emalı** bölməsində *"Nümunə 1: Standart Zavod Fakturası (Təmiz)"* düyməsinə klikləyin → 5-mərhələli AI Düşüncə İzi tamamlanır → **YAŞIL: Avto-Təsdiq** → **1C XML** və ya **SAP API Webhook** simulyasiyasını göstərin (`200 OK`).
+3. **Nümunə 2 — Tələ Faktura (90 san):** *"Nümunə 2: Tələ Faktura (Qiymət + Anbar Xətası)"* üzərinə klikləyin:
+   - AI rusca yazılmış `"Масло гидравл. 20л канистр — 5 шт"` sətrini avtomatik `SKU-2041 | 100 litr` olaraq həll edir.
+   - `SKF 6205` rulmanında **+1,250.00 AZN** qiymət şişirtməsini və `M12x40` boltlarda **200 ədəd (+240.00 AZN)** anbar kəsirini tutur → Cəmi **1,490.00 AZN** (ƏDV ilə **1,758.20 AZN**) sızmanı bloklayır (**QIRMIZI**).
+   - **"Təchizatçıya Etiraz Məktubu Yarat"** düyməsi ilə AZ / RU / EN dillərində hazır rəsmi E-poçt və WhatsApp mətnini nümayiş etdirin.
+   - Cədvəldə *"PO & Anbara Uyğunlaşdır"* düyməsinə klikləyərək deterministik mühərrikin canlı olaraq statusu **YAŞIL**-a çevirdiyini göstərin!
+4. **CFO Analitika (20 san):** **CFO Analitika** panelinə keçib bloklanmış sızma məbləğinin və sessiya tarixçəsinin real vaxtda yeniləndiyini göstərin.

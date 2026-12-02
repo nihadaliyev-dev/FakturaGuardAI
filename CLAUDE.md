@@ -1,0 +1,156 @@
+# CLAUDE.md — FakturaGuard AI
+
+Context for AI coding agents working in this repo. Read before changing anything.
+
+## What this is
+
+Autonomous Accounts-Payable audit agent for an Azerbaijani manufacturing plant,
+built for the **Industry 4.0 Hackathon 2026 (Baku)**. Supplier invoice in →
+Vision extraction → semantic SKU/unit normalisation → deterministic recomputation
+→ 3-way match (PO / GRN / paid history) → traffic-light decision → autonomous
+action (ERP export, or a dispute letter in AZ/RU/EN).
+
+`FAKTURAGUARD_AI_PROMPT.md` is the original build spec. It is **historical**:
+where it disagrees with this file, this file wins (notably the Gemini model ID,
+and Next 15 → 16).
+
+`AGENTS.md` is generated and re-added automatically by `next dev` — do not hand-edit
+it. It points at `node_modules/next/dist/docs/`, which is the authority on Next 16
+APIs; this project runs Next **16.4.6** with Turbopack, newer than most training data.
+
+## Commands
+
+```bash
+npm run dev        # Next 16 + Turbopack, http://localhost:3000
+npm run build      # production build
+npm run typecheck  # tsc --noEmit
+npm test           # 21 audit-engine regression tests (node:test)
+```
+
+`npm test` compiles to `.test-build/` via `tests/tsconfig.json`, then runs
+`node --test`. `tests/paths.cjs` resolves the `@/*` alias at runtime because
+`tsc` type-checks the alias but does not rewrite it in emitted JS.
+
+## Architecture
+
+| Path | Role |
+|---|---|
+| `src/lib/auditEngine.ts` | **The crown jewel.** Pure TS. All math + 3-way match. No LLM. |
+| `src/lib/aiExtractor.ts` | Vision extraction (Gemini → OpenAI fallback → demo cache), zod-validated |
+| `src/lib/erpExporters.ts` | 1C XML, Logo/Excel CSV (UTF-8 BOM), SAP S/4HANA JSON |
+| `src/data/mockErpDb.ts` | 16 SKUs, 4 POs, 4 GRNs, 3 paid invoices, CBAR rates |
+| `src/data/sampleInvoices.ts` | 4 one-click demo scenarios + SVG invoice renderer |
+| `src/app/api/*` | 4 route handlers |
+| `src/components/*` | UI, all labels in Azerbaijani |
+| `test-invoices/` | 3 generated PDFs for live end-to-end testing + their expected results |
+
+## Non-negotiable invariants
+
+1. **The LLM never does arithmetic.** It reports what is *printed*; every derived
+   number is recomputed in `auditEngine.ts`. `aiExtractor.ts` explicitly tells the
+   model not to fix supplier math errors. Never move a calculation into a prompt.
+2. **Never fabricate a SKU.** An unidentified line stays `mappedSkuCode: null` and
+   routes to human review. Defaulting to `ERP_SKUS[0]` was a real bug: it posted
+   a calibration adapter to GL 206 as hydraulic oil.
+3. **Never present substituted data as a real extraction.** If the demo cache or
+   the API catch-all replaces an upload, `page.tsx` must show the amber
+   substitution banner. Judges uploading their own invoice must not see a
+   confident audit of someone else's.
+4. **RED always carries at least one anomaly.** A blocked payment with no stated
+   reason contradicts the UI (`AuditAlertPanel` renders a green "all clear" card
+   when `anomalies.length === 0`). Covered by a test.
+5. **VAT is applied exactly once.** See below.
+6. All user-facing strings are **Azerbaijani**. Keep accounting terms: `ƏDV`,
+   `VÖEN`, `Hesab-faktura`, `Satınalma Sifarişi (PO)`, `Anbar Qəbul Aktı (GRN)`.
+
+## Two subtleties that caused real bugs
+
+### Unit conversion resolution order (`resolveConversion`)
+
+Packaging words appear in free-text descriptions. Matching them against
+`rawUnit + rawDescription` as one blob made `"Bolt M12x40 (Qutu 100 əd)"` billed
+as `2000 ədəd` normalise to **200,000 ədəd** and fabricate a 2,378.40 AZN
+phantom shortage. Order is now strict:
+
+1. `rawUnit` is already the base unit or a known synonym (`pcs`, `şt`, `kg`, …) → factor 1, **stop**.
+2. A rule keyword matches `rawUnit` → authoritative.
+3. Only then, a rule keyword matching the description.
+4. Fall back to the extractor's factor, then 1.
+
+Do not reorder. Four tests guard this.
+
+### Leakage arithmetic
+
+Anomaly `financialImpactAzn` values are **for display only**. Never sum them into
+a total: the list mixes net amounts (overcharge, shortage) with amounts that are
+already VAT (`VAT_ERROR`), and line math errors are not inside `calculatedSubtotal`
+(it is recomputed from qty × price). Summing then multiplying by 1.18 double-counted
+VAT *and* double-deducted math errors.
+
+Single source of truth:
+
+```
+approvedNet   = calculatedSubtotal×cbar − (priceOvercharge + qtyShortage)
+approvedGross = approvedNet × 1.18
+leakageNet    = printedSubtotal×cbar   − approvedNet
+leakageGross  = printedGrandTotal×cbar − approvedGross
+```
+
+Math and VAT errors need no special casing — they fall out of printed-vs-approved
+exactly once.
+
+## Demo figures (locked by tests — changing them breaks the pitch)
+
+| Scenario | Status | Net | Gross |
+|---|---|---|---|
+| `INV-2026-0841` clean | GREEN | 0.00 | 0.00 |
+| `INV-2026-0912` trap | RED | **1,490.00** | **1,758.20** |
+| `INV-2026-0833` duplicate | RED | 5,400.00 | 6,372.00 |
+| `INV-2026-0944` yellow | YELLOW | 0.00 | 0.00 |
+
+Trap breakdown: SKF 6205 overcharge **1,250.00** (145 vs 120 × 50) + M12x40 bolt
+shortage **240.00** (200 units × 1.20). `README.md` quotes these verbatim.
+
+## AI provider notes
+
+- `GEMINI_MODEL` / `OPENAI_MODEL` are exported from `aiExtractor.ts` and reused by
+  `/api/status` so the UI badge cannot drift from the model actually called.
+- **`gemini-2.5-flash` is retired** — returns HTTP 404 for keys created after the
+  cutoff. It silently pushed every live extraction onto the OpenAI fallback while
+  the UI still claimed Gemini. Current model: `gemini-3.5-flash-lite`.
+  `gemini-3.5-flash` and `gemini-3.8-flash` returned 503 under load; prefer lite
+  for a timed demo. Re-probe before the event rather than trusting this list.
+- **Confidence scale:** vision models frequently return a 0–1 probability instead
+  of the requested 0–100. The engine reads the field as a percentage, so `1`
+  became "1% confidence" and sent clean invoices to YELLOW.
+  `normalizeConfidenceScale()` scales `(0,1] → ×100`. Keep both the prompt rule
+  and the code guard; the prompt alone is not a guarantee.
+- Keys live in `.env` **or** `.env.local` (both gitignored). Next reads both.
+
+## Testing with real documents
+
+`test-invoices/` holds three generated PDFs with deterministic expected outcomes
+(see its README). Regenerate with `python generate_test_invoices.py`.
+
+**Test them in Live AI mode only.** In Demo mode `inferFallbackFromUpload()`
+returns the trap sample for any unrecognised upload. Filenames deliberately avoid
+`841`, `clean`, `temiz`, `101`, `standart`, which that function pattern-matches.
+
+## Known gaps (not yet implemented)
+
+- Duplicate detection keys on `invoiceNumber + VÖEN` only — same supplier, same PO,
+  same amount with a new number is not flagged.
+- `resolveSku` is naive substring matching, first-match-wins on `ERP_SKUS` order.
+- No supplier contact data, so `DisputeModal`'s `mailto:` opens with no recipient.
+- `DisputeDrafts.generatedBy` has a `"live-ai"` variant that is never produced —
+  dispute letters are deterministic templates. Do not call them AI-generated.
+- `CfoDashboard` baseline KPIs are seeded constants (labelled as such in the UI);
+  `leakageCategories` percentages are hardcoded and drift from the live amounts.
+- Not a git repository.
+
+## House rules
+
+- No placeholder buttons. Every visible control performs a real action.
+- Keep components modular and strictly typed; `strict` is on and the build runs tsc.
+- Run `npm test && npm run build` before declaring anything done.
+- When changing `auditEngine.ts`, add or update a test in the same change.
