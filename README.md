@@ -71,11 +71,11 @@ Brauzerdə `http://localhost:3000` ünvanını açın.
 ## 3-Dəqiqəlik Səhnə Təqdimatı (Pitch) Ssenarisi
 
 1. **ERP Baza Şəffaflığı (20 san):** Sol menyudan **ERP Baza** bölməsini açıb münsiflərə zavodun aktiv müqavilələrini (`PO-2026-101`, `PO-2026-104`) və anbardar Rəşad Hüseynovun imzaladığı `GRN-2026-409` aktındakı `1,800 ədəd` faktiki qəbul qeydini göstərin.
-2. **Nümunə 1 — Təmiz Faktura (30 san):** **Faktura Emalı** bölməsində *"Nümunə 1: Standart Zavod Fakturası (Təmiz)"* düyməsinə klikləyin → 5-mərhələli AI Düşüncə İzi tamamlanır → **YAŞIL: Avto-Təsdiq** → **1C XML** və ya **SAP API Webhook** simulyasiyasını göstərin (`200 OK`).
-3. **Nümunə 2 — Tələ Faktura (90 san):** *"Nümunə 2: Tələ Faktura (Qiymət + Anbar Xətası)"* üzərinə klikləyin:
+2. **Nümunə 1 — Təmiz Faktura (30 san):** **Faktura Emalı** bölməsində *"Təmiz zavod fakturası"* düyməsinə klikləyin → 5-mərhələli AI Düşüncə İzi tamamlanır → **YAŞIL: Avto-Təsdiq** → **1C XML** və ya **SAP API Webhook** simulyasiyasını göstərin (`200 OK`).
+3. **Nümunə 2 — Tələ Faktura (90 san):** *"Tələ: qiymət şişirtməsi və anbar kəsiri"* üzərinə klikləyin:
    - AI rusca yazılmış `"Масло гидравл. 20л канистр — 5 шт"` sətrini avtomatik `SKU-2041 | 100 litr` olaraq həll edir.
    - `SKF 6205` rulmanında **+1,250.00 AZN** qiymət şişirtməsini və `M12x40` boltlarda **200 ədəd (+240.00 AZN)** anbar kəsirini tutur → Cəmi **1,490.00 AZN** (ƏDV ilə **1,758.20 AZN**) sızmanı bloklayır (**QIRMIZI**).
-   - **"Təchizatçıya Etiraz Məktubu Yarat"** düyməsi ilə AZ / RU / EN dillərində hazır rəsmi E-poçt və WhatsApp mətnini nümayiş etdirin.
+   - **"Təchizatçıya Etiraz Məktubu Yarat"** düyməsinə basın: məktub təchizatçının yazışma dilində (AvroTexnika üçün **rusca**) açılır və ünvan, telefon, əlaqəli şəxs qeydiyyatdan avtomatik doldurulur — mühasibin əlavə heç nə yazmasına ehtiyac qalmır.
    - Cədvəldə *"PO & Anbara Uyğunlaşdır"* düyməsinə klikləyərək deterministik mühərrikin canlı olaraq statusu **YAŞIL**-a çevirdiyini göstərin!
 4. **"Niyə OCR deyil?" (30 san):** Sol menyudan **Niyə OCR deyil?** bölməsini açıb
    *"Qablaşdırma tələsi"* düyməsinə klikləyin: eyni sətirdə klassik OCR alqoritmi

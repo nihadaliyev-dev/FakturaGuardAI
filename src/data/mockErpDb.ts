@@ -686,3 +686,65 @@ export const HISTORICAL_INVOICES: HistoricalInvoice[] = [
     erpDocNumber: "1C-DOC-008871",
   },
 ];
+
+/**
+ * Supplier contact register, keyed by VÖEN.
+ *
+ * Without this the dispute letter opened a mail client with an empty "To:"
+ * field, which is where the autonomy story quietly died — the agent drafted a
+ * letter a human still had to address. `correspondenceLang` records which
+ * language that supplier's accounts department actually reads, so the generator
+ * can open on the right draft instead of defaulting to Azerbaijani for a Turkish
+ * or international vendor.
+ */
+export interface SupplierContact {
+  voen: string;
+  name: string;
+  accountsEmail: string;
+  phone: string;
+  contactPerson: string;
+  correspondenceLang: "az" | "ru" | "en";
+}
+
+export const SUPPLIER_CONTACTS: SupplierContact[] = [
+  {
+    voen: "1402938471",
+    name: "Bakı Metal Təchizat MMC",
+    accountsEmail: "mohasibat@bakimetal.az",
+    phone: "+994 12 565 84 20",
+    contactPerson: "Rəşad Əliyev",
+    correspondenceLang: "az",
+  },
+  {
+    voen: "1701122331",
+    name: "AvroTexnika Supply LLC",
+    accountsEmail: "finance@avrotexnika.com",
+    phone: "+994 12 447 19 03",
+    contactPerson: "Игорь Ковалёв",
+    correspondenceLang: "ru",
+  },
+  {
+    voen: "1500882191",
+    name: "Xəzər Elektromexanika ASC",
+    accountsEmail: "hesablar@xezerem.az",
+    phone: "+994 18 642 77 15",
+    contactPerson: "Nigar Həsənova",
+    correspondenceLang: "az",
+  },
+  {
+    voen: "9900412081",
+    name: "Bosphorus Endüstriyel Makina A.Ş.",
+    accountsEmail: "muhasebe@bosphorusmakina.com.tr",
+    phone: "+90 216 540 22 88",
+    contactPerson: "Kemal Doğan",
+    correspondenceLang: "en",
+  },
+];
+
+export function findSupplierContact(
+  voen: string
+): SupplierContact | null {
+  return (
+    SUPPLIER_CONTACTS.find((c) => c.voen === voen.replace(/\s/g, "")) ?? null
+  );
+}

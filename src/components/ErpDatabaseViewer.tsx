@@ -35,102 +35,120 @@ export default function ErpDatabaseViewer() {
   );
 
   return (
-    <div className="space-y-6">
-      {/* Header Banner */}
-      <div className="bg-white rounded-2xl border border-slate-200 px-6 py-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-semibold text-slate-900 tracking-tight">
-            Zavod Daxili ERP Məlumat Bazası (Açıq Şəffaflıq Rejimi)
-          </h2>
-          <p className="text-sm text-slate-600 mt-0.5">
-            3-Tərəfli Üzləşdirmənin istinad etdiyi aktiv Satınalma Sifarişləri
-            (PO), Anbar Qəbul Aktları (GRN) və 16 sənaye SKU kataloqu
-          </p>
-        </div>
+    <div className="space-y-5">
+      {/* What the 3-way match is matching against. Shown in full because an
+          audit nobody can inspect is just an assertion. */}
+      <section className="rounded-2xl bg-navy-900 chassis-grid px-6 py-5">
+        <div className="flex flex-wrap items-start justify-between gap-5">
+          <div className="max-w-2xl">
+            <h1 className="text-[1.375rem] font-semibold text-white tracking-[-0.015em]">
+              Zavodun öz bazası — agentin tutuşdurduğu hər şey açıqdır
+            </h1>
+            <p className="text-[0.8125rem] text-slate-400 mt-2 leading-relaxed">
+              Hər qərar bu dörd mənbəyə əsaslanır: aktiv satınalma sifarişləri,
+              anbardarın imzaladığı qəbul aktları, sənaye nomenklatura kataloqu
+              və artıq ödənilmiş fakturalar reyestri.
+            </p>
+          </div>
 
-        {/* CBAR Rates Pill */}
-        <div className="flex items-center gap-3 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs">
-          <Landmark className="w-4 h-4 text-blue-600 shrink-0" />
-          <span className="font-bold text-slate-700">AMB Məzənnə:</span>
-          <span className="font-mono font-bold text-slate-900">
-            USD {CBAR_RATES.USD.toFixed(4)}
-          </span>
-          <span className="text-slate-300">|</span>
-          <span className="font-mono font-bold text-slate-900">
-            EUR {CBAR_RATES.EUR.toFixed(4)}
-          </span>
-          <span className="text-slate-300">|</span>
-          <span className="font-mono font-bold text-slate-900">
-            TRY {CBAR_RATES.TRY.toFixed(4)}
-          </span>
+          <div className="shrink-0">
+            <div className="flex items-center gap-1.5 text-[0.6875rem] text-slate-500">
+              <Landmark className="w-3.5 h-3.5" />
+              Mərkəzi Bankın məzənnəsi
+            </div>
+            <div className="mt-2 flex items-center gap-4 font-mono text-[0.8125rem] text-white">
+              <span>
+                USD{" "}
+                <span className="text-blue-300">
+                  {CBAR_RATES.USD.toFixed(4)}
+                </span>
+              </span>
+              <span>
+                EUR{" "}
+                <span className="text-blue-300">
+                  {CBAR_RATES.EUR.toFixed(4)}
+                </span>
+              </span>
+              <span>
+                TRY{" "}
+                <span className="text-blue-300">
+                  {CBAR_RATES.TRY.toFixed(4)}
+                </span>
+              </span>
+            </div>
+          </div>
         </div>
-      </div>
+      </section>
 
       {/* Sub-navigation & Search */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2 bg-white p-1.5 rounded-xl border border-slate-200 shadow-sm">
-          <button
-            type="button"
-            onClick={() => setSubTab("pos")}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition ${
-              subTab === "pos"
-                ? "bg-navy-900 text-white"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <FileSpreadsheet className="w-4 h-4" />
-            Satınalma Sifarişləri (PO) ({PURCHASE_ORDERS.length})
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setSubTab("grns")}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition ${
-              subTab === "grns"
-                ? "bg-navy-900 text-white"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <PackageCheck className="w-4 h-4" />
-            Anbar Qəbul Aktları (GRN) ({WAREHOUSE_GRNS.length})
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setSubTab("skus")}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition ${
-              subTab === "skus"
-                ? "bg-navy-900 text-white"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <Tags className="w-4 h-4" />
-            SKU Kataloqu & Vahid Çevrilmə ({ERP_SKUS.length})
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setSubTab("history")}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition ${
-              subTab === "history"
-                ? "bg-navy-900 text-white"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <History className="w-4 h-4" />
-            Ödənilmiş Fakturalar (Dublikat Bazası)
-          </button>
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200">
+        <div className="flex flex-wrap items-stretch -mb-px">
+          {(
+            [
+              {
+                id: "pos",
+                icon: FileSpreadsheet,
+                label: "Satınalma sifarişləri",
+                count: PURCHASE_ORDERS.length,
+              },
+              {
+                id: "grns",
+                icon: PackageCheck,
+                label: "Anbar qəbul aktları",
+                count: WAREHOUSE_GRNS.length,
+              },
+              {
+                id: "skus",
+                icon: Tags,
+                label: "SKU kataloqu",
+                count: ERP_SKUS.length,
+              },
+              {
+                id: "history",
+                icon: History,
+                label: "Ödənilmiş fakturalar",
+                count: HISTORICAL_INVOICES.length,
+              },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const isActive = subTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setSubTab(tab.id)}
+                aria-current={isActive ? "true" : undefined}
+                className={`inline-flex items-center gap-2 px-4 py-3 text-[0.8125rem] font-medium border-b-2 transition-colors ${
+                  isActive
+                    ? "border-blue-600 text-slate-900"
+                    : "border-transparent text-slate-500 hover:text-slate-900"
+                }`}
+              >
+                <Icon
+                  className={`w-4 h-4 ${
+                    isActive ? "text-blue-600" : "text-slate-400"
+                  }`}
+                />
+                {tab.label}
+                <span className="font-mono text-[0.6875rem] text-slate-400">
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
         {subTab === "skus" && (
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <div className="relative pb-2">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 -mt-1" />
             <input
               type="text"
-              placeholder="SKU kodu, AZ/RU/EN ad axtar..."
+              placeholder="SKU kodu və ya AZ/RU/EN ad"
+              aria-label="Kataloqda axtar"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9 pr-4 py-2 rounded-xl border border-slate-300 bg-white text-xs font-medium text-slate-900 focus:border-blue-600 focus:outline-none w-72"
+              className="pl-8 pr-3 py-1.5 rounded border border-slate-300 bg-white text-[0.75rem] text-slate-900 focus:border-blue-600 focus:outline-none w-64"
             />
           </div>
         )}

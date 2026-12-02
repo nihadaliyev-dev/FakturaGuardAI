@@ -17,6 +17,7 @@ import {
   UserCheck,
 } from "lucide-react";
 import { ERP_SKUS } from "@/data/mockErpDb";
+import CountUpAzn from "@/components/CountUpAzn";
 import type { AuditResult, ExtractedInvoice } from "@/types/invoice";
 import AuditAlertPanel from "./AuditAlertPanel";
 
@@ -547,7 +548,8 @@ export default function SplitScreenReviewer({
         <div className="xl:col-span-7 space-y-5">
           {/* Traffic-Light Status Banner */}
           <div
-            className={`rounded-2xl ${bannerTheme.bg} border ${bannerTheme.border} text-white p-6 shadow-lg`}
+            key={`${auditResult.auditId}-${auditResult.status}`}
+            className={`rounded-2xl ${bannerTheme.bg} border ${bannerTheme.border} text-white p-6 shadow-lg animate-slide-panel`}
           >
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-start gap-4 flex-1 min-w-[260px]">
@@ -572,10 +574,7 @@ export default function SplitScreenReviewer({
                     Bloklanmış Artıq Ödəniş (ƏDV-siz)
                   </div>
                   <div className="text-3xl font-semibold font-mono tracking-tight text-white mt-0.5">
-                    {auditResult.totalLeakageBlockedAzn.toLocaleString("en-US", {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })}{" "}
+                    <CountUpAzn value={auditResult.totalLeakageBlockedAzn} />{" "}
                     <span className="text-base">AZN</span>
                   </div>
                   <div className="text-xs font-mono text-rose-100 mt-0.5">
@@ -598,13 +597,7 @@ export default function SplitScreenReviewer({
                     Təsdiqlənmiş Ödəniş (ƏDV daxil)
                   </div>
                   <div className="text-3xl font-semibold font-mono tracking-tight text-white mt-0.5">
-                    {mathSummary.approvedPayableGrossAzn.toLocaleString(
-                      "en-US",
-                      {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      }
-                    )}{" "}
+                    <CountUpAzn value={mathSummary.approvedPayableGrossAzn} />{" "}
                     <span className="text-base">AZN</span>
                   </div>
                   <div className="text-xs font-mono text-emerald-100 mt-0.5">

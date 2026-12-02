@@ -259,9 +259,11 @@ returns the trap sample for any unrecognised upload. Filenames deliberately avoi
 
 ## Known gaps (not yet implemented)
 
+- `SUPPLIER_CONTACTS` in `mockErpDb.ts` covers only the four demo suppliers. An
+  unknown VÖEN still produces a correct letter, but `DisputeModal` says the
+  address has to be filled in by hand rather than inventing one.
 - Duplicate detection keys on `invoiceNumber + VÖEN` only — same supplier, same PO,
   same amount with a new number is not flagged.
-- No supplier contact data, so `DisputeModal`'s `mailto:` opens with no recipient.
 - `DisputeDrafts.generatedBy` has a `"live-ai"` variant that is never produced —
   dispute letters are deterministic templates. Do not call them AI-generated.
 - `summarizeLeakageByCategory()` books a duplicate invoice entirely to the
