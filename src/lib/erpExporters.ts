@@ -156,97 +156,223 @@ function escapeXml(str: string): string {
 }
 
 /**
- * Generates authentic 1C:Mühasibatlıq 8.3 (CommerceML / EnterpriseData) XML
+ * OKEI (ОКЕИ) unit codes. 1C resolves `БазоваяЕдиница` by its OKEI code, not by
+ * the display name, so an Azerbaijani label like "ədəd" still lands on the right
+ * classifier entry in a Russian-language 1C base.
+ */
+const OKEI_UNITS: Record<
+  string,
+  { code: string; fullNameRu: string; intl: string }
+> = {
+  ədəd: { code: "796", fullNameRu: "Штука", intl: "PCE" },
+  kq: { code: "166", fullNameRu: "Килограмм", intl: "KGM" },
+  litr: { code: "112", fullNameRu: "Литр", intl: "LTR" },
+  metr: { code: "006", fullNameRu: "Метр", intl: "MTR" },
+};
+
+const DEFAULT_OKEI = { code: "796", fullNameRu: "Штука", intl: "PCE" };
+
+/** `<ЗначениеРеквизита>` is CommerceML's sanctioned extension point — any data
+ *  the standard has no element for travels here as a name/value pair, and 1C
+ *  surfaces it on the document's "Дополнительные реквизиты" tab. */
+function requisite(name: string, value: string | number, indent: string): string {
+  return `${indent}<ЗначениеРеквизита>
+${indent}  <Наименование>${escapeXml(name)}</Наименование>
+${indent}  <Значение>${escapeXml(String(value))}</Значение>
+${indent}</ЗначениеРеквизита>`;
+}
+
+/**
+ * Real CommerceML 2.08 — the format 1C:Предприятие 8 actually imports.
+ *
+ * This file used to carry bespoke Azerbaijani element names (`<Sənəd>`,
+ * `<MallarCədvəli>`) under a `КоммерческаяИнформация`-shaped wrapper. It looked
+ * like 1C and no 1C base on earth would have accepted it. Element names, their
+ * order and the OKEI unit codes below follow the published CommerceML 2
+ * document schema, so the output can be dropped into a 1C exchange folder or
+ * posted to the standard `/odata` interface unchanged.
+ *
+ * Everything FakturaGuard-specific — the audit verdict, the blocked amount and
+ * the full rule trail — rides in `<ЗначенияРеквизитов>`, which is exactly what
+ * that element exists for. A 1C that knows nothing about this product still
+ * imports the document; one configured with the matching additional requisites
+ * shows the audit trail on the posting.
  */
 export function generate1CXml(audit: AuditResult): string {
   const inv = audit.invoice;
+  const ms = audit.mathSummary;
+  const trail = buildAuditTrail(audit);
+
   const linesXml = audit.auditedLines
-    .map(
-      (line) => `      <Sətir>
-        <SətirNömrəsi>${line.lineNumber}</SətirNömrəsi>
-        <TəchizatçıAdı>${escapeXml(line.rawDescription)}</TəchizatçıAdı>
-        <NomenklaturaKodu>${escapeXml(
-          line.mappedSkuCode || "UNMAPPED"
-        )}</NomenklaturaKodu>
-        <NomenklaturaAdı>${escapeXml(
+    .map((line) => {
+      const okei = OKEI_UNITS[line.normalizedUnit] ?? DEFAULT_OKEI;
+      // Document sums stay in the invoice currency (Курс carries the CBAR rate),
+      // so the unit price is derived from the recomputed line total — never
+      // mixed with the AZN figures, which go in the requisites clearly labelled.
+      const unitPrice =
+        line.normalizedQty > 0
+          ? line.calculatedLineTotal / line.normalizedQty
+          : 0;
+      const lineVat = (line.calculatedLineTotal * inv.vatRate) / 100;
+
+      const lineRequisites = [
+        requisite("FakturaGuard.SətirStatusu", line.lineStatus, "          "),
+        requisite(
+          "FakturaGuard.TəchizatçıTəsviri",
+          line.rawDescription,
+          "          "
+        ),
+        requisite(
+          "FakturaGuard.MühasibatHesabı",
+          line.glAccount || "205 - Xammal və materiallar",
+          "          "
+        ),
+        requisite(
+          "FakturaGuard.SKUUyğunluqBalı",
+          line.skuMatchScore ?? "—",
+          "          "
+        ),
+        requisite(
+          "FakturaGuard.SKUUyğunluqƏsası",
+          line.skuMatchNote ?? "—",
+          "          "
+        ),
+        requisite(
+          "FakturaGuard.VahidQiymətAZN",
+          line.effectiveBaseUnitPriceAzn.toFixed(4),
+          "          "
+        ),
+      ].join("\n");
+
+      return `      <Товар>
+        <Ид>${escapeXml(line.mappedSkuCode || "UNMAPPED")}</Ид>
+        <Наименование>${escapeXml(
           line.erpName || line.rawDescription
-        )}</NomenklaturaAdı>
-        <MühasibatHesabı>${escapeXml(
-          line.glAccount || "205 - Xammal və materiallar"
-        )}</MühasibatHesabı>
-        <Miqdar>${line.normalizedQty}</Miqdar>
-        <ÖlçüVahidi>${escapeXml(line.normalizedUnit)}</ÖlçüVahidi>
-        <VahidQiymətAZN>${line.effectiveBaseUnitPriceAzn.toFixed(
-          4
-        )}</VahidQiymətAZN>
-        <MəbləğƏDVsiz>${line.calculatedLineTotal.toFixed(2)}</MəbləğƏDVsiz>
-        <ƏDVDərəcəsi>${inv.vatRate}%</ƏDVDərəcəsi>
-        <ƏDVMəbləği>${(
-          (line.calculatedLineTotal * inv.vatRate) /
-          100
-        ).toFixed(2)}</ƏDVMəbləği>
-        <AuditStatusu>${line.lineStatus}</AuditStatusu>
-      </Sətir>`
-    )
+        )}</Наименование>
+        <БазоваяЕдиница Код="${okei.code}" НаименованиеПолное="${
+        okei.fullNameRu
+      }" МеждународноеСокращение="${okei.intl}">${escapeXml(
+        line.normalizedUnit
+      )}</БазоваяЕдиница>
+        <СтавкиНалогов>
+          <СтавкаНалога>
+            <Наименование>НДС</Наименование>
+            <Ставка>${inv.vatRate}</Ставка>
+          </СтавкаНалога>
+        </СтавкиНалогов>
+        <ЗначенияРеквизитов>
+${lineRequisites}
+        </ЗначенияРеквизитов>
+        <ЦенаЗаЕдиницу>${unitPrice.toFixed(4)}</ЦенаЗаЕдиницу>
+        <Количество>${line.normalizedQty}</Количество>
+        <Сумма>${line.calculatedLineTotal.toFixed(2)}</Сумма>
+        <Единица>${escapeXml(line.normalizedUnit)}</Единица>
+        <Коэффициент>1</Коэффициент>
+        <Налоги>
+          <Налог>
+            <Наименование>НДС</Наименование>
+            <УчтеноВСумме>false</УчтеноВСумме>
+            <Ставка>${inv.vatRate}</Ставка>
+            <Сумма>${lineVat.toFixed(2)}</Сумма>
+          </Налог>
+        </Налоги>
+      </Товар>`;
+    })
     .join("\n");
 
-  const trail = buildAuditTrail(audit);
-  const auditTrailXml = `    <AuditJurnalı MühərrikVersiyası="${escapeXml(
-    AUDIT_ENGINE_VERSION
-  )}" QaydaSayı="${trail.length}">
-${trail
-  .map(
-    (e) => `      <Qayda kod="${escapeXml(e.ruleCode)}" nəticə="${
-      e.result
-    }" sahə="${escapeXml(e.scope)}"${
-      e.impactAzn !== undefined && e.impactAzn > 0
-        ? ` təsirAZN="${e.impactAzn.toFixed(2)}"`
-        : ""
-    }>
-        <Ad>${escapeXml(e.ruleNameAz)}</Ad>
-        <Təfərrüat>${escapeXml(e.detail)}</Təfərrüat>
-      </Qayda>`
-  )
-  .join("\n")}
-    </AuditJurnalı>`;
+  const docRequisites = [
+    requisite("FakturaGuard.AuditMühərriki", AUDIT_ENGINE_VERSION, "      "),
+    requisite("FakturaGuard.AuditId", audit.auditId, "      "),
+    requisite("FakturaGuard.Status", audit.status, "      "),
+    requisite("FakturaGuard.StatusMətni", audit.statusLabelAz, "      "),
+    requisite("FakturaGuard.ƏsasSənəd.PO", inv.poNumber, "      "),
+    requisite(
+      "FakturaGuard.ƏsasSənəd.GRN",
+      audit.matchedGrn?.grnNumber || inv.grnNumber || "Yoxdur",
+      "      "
+    ),
+    requisite("FakturaGuard.MBMəzənnəsi", ms.cbarRate.toFixed(4), "      "),
+    requisite(
+      "FakturaGuard.TəsdiqlənənÖdənişAZN",
+      ms.approvedPayableGrossAzn.toFixed(2),
+      "      "
+    ),
+    requisite(
+      "FakturaGuard.BloklananAZN",
+      audit.totalLeakageWithVatAzn.toFixed(2),
+      "      "
+    ),
+    requisite("FakturaGuard.VidDokumenta1C", "ПоступлениеТоваровУслуг", "      "),
+    requisite(
+      "FakturaGuard.KreditorHesabı",
+      "531.01 - Malsatan və podratçılara qısamüddətli kreditor borcları",
+      "      "
+    ),
+    ...trail.map((e, i) =>
+      requisite(
+        `FakturaGuard.Audit[${String(i + 1).padStart(2, "0")}].${e.ruleCode}`,
+        `${e.result} · ${e.ruleNameAz} · ${e.scope} · ${e.detail}${
+          e.impactAzn !== undefined && e.impactAzn > 0
+            ? ` · təsir ${e.impactAzn.toFixed(2)} AZN`
+            : ""
+        }`,
+        "      "
+      )
+    ),
+  ].join("\n");
+
+  // ДатаФормирования is a date; the full ISO timestamp is kept as a requisite.
+  const generatedDate = audit.processedAt.slice(0, 10);
 
   return `<?xml version="1.0" encoding="UTF-8"?>
-<KommersiyaMəlumatı Versiya="2.08" Формат="1C:Mühasibatlıq_AZ_8.3" YaranmaTarixi="${
-    audit.processedAt
-  }" AuditMühərriki="${escapeXml(AUDIT_ENGINE_VERSION)}">
-  <Sənəd>
-    <İdentifikator>${escapeXml(audit.auditId)}</İdentifikator>
-    <SənədNövü>MallarınVəXidmətlərinDaxilOlması</SənədNövü>
-    <FakturaNömrəsi>${escapeXml(inv.invoiceNumber)}</FakturaNömrəsi>
-    <FakturaTarixi>${escapeXml(inv.invoiceDate)}</FakturaTarixi>
-    <ƏsasMüqaviləPO>${escapeXml(inv.poNumber)}</ƏsasMüqaviləPO>
-    <AnbarQəbulAktı>${escapeXml(
-      audit.matchedGrn?.grnNumber || inv.grnNumber || "Yoxdur"
-    )}</AnbarQəbulAktı>
-    <Valyuta>${inv.currency}</Valyuta>
-    <MBMəzənnəsi>${audit.mathSummary.cbarRate.toFixed(4)}</MBMəzənnəsi>
-    <Alıcı>
-      <Ad>${escapeXml(COMPANY_PROFILE.name)}</Ad>
-      <VÖEN>${COMPANY_PROFILE.voen}</VÖEN>
-    </Alıcı>
-    <Təchizatçı>
-      <Ad>${escapeXml(inv.supplierName)}</Ad>
-      <VÖEN>${escapeXml(inv.supplierVoen)}</VÖEN>
-      <KreditorHesabı>531.01 - Malsatan və podratçılara qısamüddətli kreditor borcları</KreditorHesabı>
-    </Təchizatçı>
-    <CəmiƏDVsiz>${audit.mathSummary.calculatedSubtotal.toFixed(2)}</CəmiƏDVsiz>
-    <CəmiƏDV18>${audit.mathSummary.calculatedVat.toFixed(2)}</CəmiƏDV18>
-    <YekunMəbləğ>${audit.mathSummary.calculatedGrandTotal.toFixed(2)}</YekunMəbləğ>
-    <TəsdiqlənmişÖdənişAZN>${audit.mathSummary.approvedPayableGrossAzn.toFixed(
-      2
-    )}</TəsdiqlənmişÖdənişAZN>
-    <FakturaGuardAuditStatusu>${audit.status}</FakturaGuardAuditStatusu>
-    <MallarCədvəli>
+<КоммерческаяИнформация ВерсияСхемы="2.08" ДатаФормирования="${escapeXml(
+    generatedDate
+  )}">
+  <Документ>
+    <Ид>${escapeXml(audit.auditId)}</Ид>
+    <Номер>${escapeXml(inv.invoiceNumber)}</Номер>
+    <Дата>${escapeXml(inv.invoiceDate)}</Дата>
+    <ХозОперация>Поставка товара</ХозОперация>
+    <Роль>Покупатель</Роль>
+    <Валюта>${escapeXml(inv.currency)}</Валюта>
+    <Курс>${ms.cbarRate.toFixed(4)}</Курс>
+    <Сумма>${ms.calculatedGrandTotal.toFixed(2)}</Сумма>
+    <Контрагенты>
+      <Контрагент>
+        <Ид>${escapeXml(inv.supplierVoen)}</Ид>
+        <Наименование>${escapeXml(inv.supplierName)}</Наименование>
+        <ПолноеНаименование>${escapeXml(inv.supplierName)}</ПолноеНаименование>
+        <Роль>Поставщик</Роль>
+        <ИНН>${escapeXml(inv.supplierVoen)}</ИНН>
+      </Контрагент>
+      <Контрагент>
+        <Ид>${escapeXml(COMPANY_PROFILE.voen)}</Ид>
+        <Наименование>${escapeXml(COMPANY_PROFILE.name)}</Наименование>
+        <ПолноеНаименование>${escapeXml(
+          COMPANY_PROFILE.name
+        )}</ПолноеНаименование>
+        <Роль>Покупатель</Роль>
+        <ИНН>${escapeXml(COMPANY_PROFILE.voen)}</ИНН>
+      </Контрагент>
+    </Контрагенты>
+    <Комментарий>${escapeXml(
+      `FakturaGuard ${audit.status}: ${audit.statusLabelAz}`
+    )}</Комментарий>
+    <ЗначенияРеквизитов>
+${docRequisites}
+    </ЗначенияРеквизитов>
+    <Товары>
 ${linesXml}
-    </MallarCədvəli>
-${auditTrailXml}
-  </Sənəd>
-</KommersiyaMəlumatı>`;
+    </Товары>
+    <Налоги>
+      <Налог>
+        <Наименование>НДС</Наименование>
+        <УчтеноВСумме>true</УчтеноВСумме>
+        <Сумма>${ms.calculatedVat.toFixed(2)}</Сумма>
+      </Налог>
+    </Налоги>
+  </Документ>
+</КоммерческаяИнформация>`;
 }
 
 /**

@@ -3,7 +3,7 @@
 [![CI](https://github.com/nihadaliyev-dev/FakturaGuardAI/actions/workflows/ci.yml/badge.svg)](https://github.com/nihadaliyev-dev/FakturaGuardAI/actions/workflows/ci.yml)
 [![Next.js 16](https://img.shields.io/badge/Next.js-16.4-black?logo=next.js)](https://nextjs.org)
 [![TypeScript strict](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
-[![Testlər](https://img.shields.io/badge/regres-49%20test-success)](./tests/auditEngine.test.ts)
+[![Testlər](https://img.shields.io/badge/regres-50%20test-success)](./tests/auditEngine.test.ts)
 
 > **Industry 4.0 Hackathon 2026 (Bakı, Azərbaycan)** üçün hazırlanmış sənaye səviyyəli **Multimodal AI + Deterministik Riyazi Qalxan + 3-Tərəfli Üzləşdirmə (PO / Anbar / Faktura)** platforması.
 
@@ -26,10 +26,18 @@
 - **Deterministik Riyazi Qalxan (`src/lib/auditEngine.ts`):** LLM riyaziyyatına etibar edilmir — bütün `miqdar × vahid qiymət`, `Subtotal`, `18% ƏDV` və `Yekun` məbləğlər saf TypeScript mühərrikində yenidən hesablanır.
 - **3-Tərəfli Üzləşdirmə (3-Way Match):** Hər bir sətir aktiv **Satınalma Sifarişi (PO)**, **Anbar Qəbul Aktı (GRN)** və **Ödənilmiş Fakturalar Tarixçəsi** ilə tutuşdurulur.
 - **Müqavilədən Kənar Mal Nəzarəti:** Kataloqda mövcud olan, lakin aktiv PO-ya daxil olmayan məhsullar avtomatik təsdiqlənmir — müqavilə qiyməti olmadığı üçün onlar Satınalma Departamentinin təsdiqinə yönləndirilir (nəzarətsiz xərcin qarşısının alınması).
+- **Həqiqi 1C İnteqrasiyası (CommerceML 2.08 + OData):** Eksport faylı 1C:Müəssisə 8-in
+  oxuduğu standartın öz element adları ilə qurulur — `КоммерческаяИнформация` → `Документ`
+  → `Контрагенты` / `Товары` / `Налоги`, ÖKEI vahid kodları (796 / 166 / 112 / 006), VÖEN
+  `ИНН` sahəsində. `ONEC_ODATA_URL` təyin edildikdə agent sənədi 1C-yə **canlı OData
+  sorğusu** ilə göndərir; təyin edilməyibsə interfeys bunu açıq şəkildə *simulyasiya*
+  kimi işarələyir. Agent 1C-də **heç vaxt yeni kontragent və ya nomenklatura yaratmır**
+  və sənədi **keçirilməmiş** (`Posted=false`) qoyur — son sözü mühasib deyir.
 - **Audit Jurnalı (Traceability):** Hər eksport sənədinin içində mühərrikin icra etdiyi
-  **bütün qaydalar** qeyd olunur — 1C XML-də `<AuditJurnalı>`, SAP JSON-da `auditTrail[]`,
-  CSV-də SKU uyğunluq balı. Bir il sonra sənədi açan auditor ödənişin niyə təsdiqləndiyini
-  və ya bloklandığını heç nəyi yenidən işə salmadan görür.
+  **bütün qaydalar** qeyd olunur — 1C XML-də `ЗначенияРеквизитов` (standartın öz
+  genişlənmə nöqtəsi, 1C bunu "Əlavə rekvizitlər" bölməsində göstərir), SAP JSON-da
+  `auditTrail[]`, CSV-də SKU uyğunluq balı. Bir il sonra sənədi açan auditor ödənişin
+  niyə təsdiqləndiyini və ya bloklandığını heç nəyi yenidən işə salmadan görür.
 - **Şəffaf ROI Modeli:** CFO panelindəki heç bir rəqəm sabit deyil — 8 parametr münsiflərin
   özü tərəfindən canlı dəyişdirilir, istifadə olunan düsturlar nəticənin altında yazılır.
   Model mənfi nəticə də qaytara bilər: öz xərcini çıxarmayan alət bunu deyə bilməlidir.
@@ -60,7 +68,7 @@ cp .env.example .env.local
 # 3. İnkişaf serverini başladın
 npm run dev
 
-# 4. Regres testlərini işə salın (49 test)
+# 4. Regres testlərini işə salın (50 test)
 npm test
 ```
 
@@ -71,7 +79,9 @@ Brauzerdə `http://localhost:3000` ünvanını açın.
 ## 3-Dəqiqəlik Səhnə Təqdimatı (Pitch) Ssenarisi
 
 1. **ERP Baza Şəffaflığı (20 san):** Sol menyudan **ERP Baza** bölməsini açıb münsiflərə zavodun aktiv müqavilələrini (`PO-2026-101`, `PO-2026-104`) və anbardar Rəşad Hüseynovun imzaladığı `GRN-2026-409` aktındakı `1,800 ədəd` faktiki qəbul qeydini göstərin.
-2. **Nümunə 1 — Təmiz Faktura (30 san):** **Faktura Emalı** bölməsində *"Təmiz zavod fakturası"* düyməsinə klikləyin → 5-mərhələli AI Düşüncə İzi tamamlanır → **YAŞIL: Avto-Təsdiq** → **1C XML** və ya **SAP API Webhook** simulyasiyasını göstərin (`200 OK`).
+2. **Nümunə 1 — Təmiz Faktura (30 san):** **Faktura Emalı** bölməsində *"Təmiz zavod fakturası"* düyməsinə klikləyin → 5-mərhələli AI Düşüncə İzi tamamlanır → **YAŞIL: Avto-Təsdiq** → **ERP eksportu**nu açıb faylı endirin: bu, uydurma deyil, 1C-nin
+   idxal etdiyi **CommerceML 2.08** sənədidir. **1C OData göndərişi** tabında sistem canlı
+   bazanın qoşulub-qoşulmadığını özü yazır — qoşulmayıbsa saxta `200 OK` göstərmir.
 3. **Nümunə 2 — Tələ Faktura (90 san):** *"Tələ: qiymət şişirtməsi və anbar kəsiri"* üzərinə klikləyin:
    - AI rusca yazılmış `"Масло гидравл. 20л канистр — 5 шт"` sətrini avtomatik `SKU-2041 | 100 litr` olaraq həll edir.
    - `SKF 6205` rulmanında **+1,250.00 AZN** qiymət şişirtməsini və `M12x40` boltlarda **200 ədəd (+240.00 AZN)** anbar kəsirini tutur → Cəmi **1,490.00 AZN** (ƏDV ilə **1,758.20 AZN**) sızmanı bloklayır (**QIRMIZI**).

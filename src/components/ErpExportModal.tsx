@@ -8,6 +8,9 @@ import {
   Code2,
   Send,
   CheckCircle2,
+  AlertTriangle,
+  FlaskConical,
+  Plug,
   FileSpreadsheet,
   FileCode,
   Copy,
@@ -27,14 +30,35 @@ interface ErpExportModalProps {
   auditResult: AuditResult;
 }
 
+/** Shape returned by /api/export-erp. `mode` is the honesty switch: "live" means
+ *  an actual OData call reached a 1C base, "simulated" means no base is wired up
+ *  and the UI must say so rather than printing a fabricated 200 OK. */
+interface PushResponse {
+  ok: boolean;
+  mode?: "live" | "simulated" | "blocked";
+  stage?: string;
+  httpStatus?: number | null;
+  erpDocumentId?: string | null;
+  oneCTarget?: string | null;
+  message?: string;
+  steps?: string[];
+  error?: string;
+}
+
+interface OneCStatus {
+  oneCConfigured: boolean;
+  oneCTarget: string | null;
+}
+
 export default function ErpExportModal({
   isOpen,
   onClose,
   auditResult,
 }: ErpExportModalProps) {
   const [activeTab, setActiveTab] = useState<"files" | "api">("files");
-  const [sendingWebhook, setSendingWebhook] = useState(false);
-  const [webhookToast, setWebhookToast] = useState<string | null>(null);
+  const [pushing, setPushing] = useState(false);
+  const [pushResult, setPushResult] = useState<PushResponse | null>(null);
+  const [oneC, setOneC] = useState<OneCStatus | null>(null);
   const [copiedJson, setCopiedJson] = useState(false);
 
   const xmlContent = useMemo(() => generate1CXml(auditResult), [auditResult]);
@@ -47,6 +71,24 @@ export default function ErpExportModal({
     () => JSON.stringify(sapPayload, null, 2),
     [sapPayload]
   );
+
+  // Ask the server whether a real 1C base is configured, so the push button can
+  // say up front what it is about to do.
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    fetch("/api/status")
+      .then((r) => r.json())
+      .then((d: OneCStatus) => {
+        if (!cancelled) setOneC(d);
+      })
+      .catch(() => {
+        /* badge simply stays unknown */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
 
   // A dialog must be dismissable from the keyboard, and the page behind it must
   // not scroll while it is open.
@@ -82,24 +124,26 @@ export default function ErpExportModal({
     URL.revokeObjectURL(url);
   };
 
-  const handleSimulateWebhook = async () => {
-    setSendingWebhook(true);
-    setWebhookToast(null);
+  const handlePushToOneC = async () => {
+    setPushing(true);
+    setPushResult(null);
     try {
       const res = await fetch("/api/export-erp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           auditResult,
-          targetSystem: "1C:Mühasibatlıq 8.3 & SAP S/4HANA",
+          targetSystem: "1C:Mühasibatlıq 8.3 (CommerceML 2.08 / OData)",
         }),
       });
-      const data = await res.json();
-      if (data.ok) {
-        setWebhookToast(data.message);
-      }
+      setPushResult((await res.json()) as PushResponse);
+    } catch {
+      setPushResult({
+        ok: false,
+        message: "Şəbəkə xətası — /api/export-erp cavab vermədi.",
+      });
     } finally {
-      setSendingWebhook(false);
+      setPushing(false);
     }
   };
 
@@ -126,8 +170,8 @@ export default function ErpExportModal({
               Universal ERP İnteqrasiya və Eksport Mərkəzi
             </h3>
             <p className="text-xs text-slate-300 mt-0.5">
-              1C:Mühasibatlıq 8.3 (XML), Excel / Logo Tiger (UTF-8 CSV) və SAP
-              S/4HANA REST Webhook
+              1C CommerceML 2.08 (XML), Excel / Logo Tiger (UTF-8 CSV) və 1C
+              OData göndərişi
             </p>
           </div>
           <button
@@ -164,7 +208,7 @@ export default function ErpExportModal({
             }`}
           >
             <Code2 className="w-4 h-4" />
-            SAP / Odoo JSON API & Canlı Webhook
+            1C OData göndərişi & JSON yükü
           </button>
         </div>
 
@@ -199,12 +243,21 @@ export default function ErpExportModal({
                     Azərbaycanda #1 ERP Standartı
                   </span>
                   <h4 className="text-base font-semibold text-slate-900 mt-2">
-                    1C:Mühasibatlıq 8.3 (XML)
+                    1C:Mühasibatlıq 8.3 — CommerceML 2.08
                   </h4>
                   <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                    CommerceML 2.08 strukturunda VÖEN, müxabirləşmə hesabları
-                    (205/206/207 → 531.01) və normallaşmış baza vahidləri ilə tam
-                    hazır idxal faylı.
+                    Standartın öz element adları ilə:{" "}
+                    <span className="font-mono text-[0.6875rem]">
+                      КоммерческаяИнформация → Документ → Товары
+                    </span>
+                    , ÖKEI vahid kodları (796/166/112/006), VÖEN{" "}
+                    <span className="font-mono text-[0.6875rem]">ИНН</span>{" "}
+                    sahəsində. Audit jurnalı{" "}
+                    <span className="font-mono text-[0.6875rem]">
+                      ЗначенияРеквизитов
+                    </span>{" "}
+                    daxilində — 1C sənədin &ldquo;Əlavə rekvizitlər&rdquo;
+                    bölməsində göstərir.
                   </p>
                 </div>
 
@@ -261,22 +314,121 @@ export default function ErpExportModal({
             </div>
           ) : (
             <div className="space-y-4">
-              {webhookToast && (
-                <div className="rounded-xl bg-emerald-50 border-2 border-emerald-400 p-4 flex items-center gap-3 text-emerald-950">
-                  <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
-                  <div>
-                    <div className="text-sm font-semibold">{webhookToast}</div>
-                    <div className="text-xs text-emerald-800 font-mono mt-0.5">
-                      Müxabirləşmə: Debet 205/207, Debet 241 (ƏDV) → Kredit
-                      531.01 • Audit İzi saxlanıldı.
+              {/* What this button will actually do, stated before it is pressed.
+                  Once a result is in, it says the same thing with more detail —
+                  two near-identical panels would just be noise. */}
+              <div
+                hidden={pushResult !== null}
+                className={`rounded-xl border-2 px-4 py-3 flex items-start gap-3 ${
+                  oneC?.oneCConfigured
+                    ? "border-emerald-300 bg-emerald-50/60"
+                    : "border-amber-300 bg-amber-50/60"
+                }`}
+              >
+                {oneC?.oneCConfigured ? (
+                  <Plug className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                ) : (
+                  <FlaskConical className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                )}
+                <div className="min-w-0">
+                  <div
+                    className={`text-[0.8125rem] font-semibold ${
+                      oneC?.oneCConfigured
+                        ? "text-emerald-900"
+                        : "text-amber-900"
+                    }`}
+                  >
+                    {oneC?.oneCConfigured
+                      ? "Canlı 1C bazası qoşulub"
+                      : "Simulyasiya rejimi — canlı 1C bazası qoşulmayıb"}
+                  </div>
+                  <p
+                    className={`text-[0.75rem] mt-1 leading-relaxed ${
+                      oneC?.oneCConfigured
+                        ? "text-emerald-800"
+                        : "text-amber-800"
+                    }`}
+                  >
+                    {oneC?.oneCConfigured ? (
+                      <>
+                        Hədəf:{" "}
+                        <span className="font-mono text-[0.6875rem]">
+                          {oneC.oneCTarget}
+                        </span>
+                        . Sənəd{" "}
+                        <span className="font-mono text-[0.6875rem]">
+                          Document_ПоступлениеТоваровУслуг
+                        </span>{" "}
+                        kimi, <strong>keçirilməmiş</strong> (Posted=false)
+                        yaradılır — son sözü mühasib deyir.
+                      </>
+                    ) : (
+                      <>
+                        <span className="font-mono text-[0.6875rem]">
+                          ONEC_ODATA_URL
+                        </span>
+                        ,{" "}
+                        <span className="font-mono text-[0.6875rem]">
+                          ONEC_USERNAME
+                        </span>
+                        ,{" "}
+                        <span className="font-mono text-[0.6875rem]">
+                          ONEC_PASSWORD
+                        </span>{" "}
+                        təyin edildikdə bu düymə həqiqi OData sorğusu göndərir.
+                        İndi isə yalnız CommerceML faylı hazırlanır — uydurma
+                        &ldquo;200 OK&rdquo; göstərilmir.
+                      </>
+                    )}
+                  </p>
+                </div>
+              </div>
+
+              {pushResult && (
+                <div
+                  className={`rounded-xl border-2 p-4 flex items-start gap-3 ${
+                    !pushResult.ok
+                      ? "border-rose-300 bg-rose-50 text-rose-950"
+                      : pushResult.mode === "live"
+                        ? "border-emerald-400 bg-emerald-50 text-emerald-950"
+                        : "border-amber-300 bg-amber-50 text-amber-950"
+                  }`}
+                >
+                  {!pushResult.ok ? (
+                    <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+                  ) : pushResult.mode === "live" ? (
+                    <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                  ) : (
+                    <FlaskConical className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[0.8125rem] font-semibold">
+                      {pushResult.message ??
+                        pushResult.error ??
+                        "Cavab alınmadı."}
                     </div>
+                    {pushResult.steps && pushResult.steps.length > 0 && (
+                      <ul className="mt-2 space-y-1 font-mono text-[0.6875rem] opacity-90">
+                        {pushResult.steps.map((s, i) => (
+                          <li key={i} className="break-words">
+                            {i + 1}. {s}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {pushResult.mode === "live" && pushResult.ok && (
+                      <div className="text-[0.6875rem] font-mono mt-2 opacity-90">
+                        Müxabirləşmə: Debet 205/206/207, Debet 241 (ƏDV) → Kredit
+                        531.01 · Audit jurnalı ЗначенияРеквизитов-da saxlanıldı.
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
 
               <div className="flex items-center justify-between">
                 <span className="text-[0.75rem] font-medium text-slate-500">
-                  POST /sap/opu/odata/sap/API_SUPPLIERINVOICE_PROCESS_SRV
+                  SAP S/4HANA & Odoo üçün eyni auditin JSON yükü
                 </span>
                 <button
                   type="button"
@@ -304,16 +456,18 @@ export default function ErpExportModal({
               <div className="flex justify-end">
                 <button
                   type="button"
-                  disabled={sendingWebhook}
-                  onClick={handleSimulateWebhook}
+                  disabled={pushing}
+                  onClick={handlePushToOneC}
                   className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-lg shadow-blue-600/20 transition disabled:opacity-60"
                 >
-                  {sendingWebhook ? (
+                  {pushing ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
                     <Send className="w-4 h-4" />
                   )}
-                  1C / SAP API-yə Göndər (Webhook Simulyasiyası)
+                  {oneC?.oneCConfigured
+                    ? "1C bazasına göndər (OData)"
+                    : "1C göndərişini yoxla (simulyasiya)"}
                 </button>
               </div>
             </div>

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { GEMINI_MODEL, OPENAI_MODEL } from "@/lib/aiExtractor";
+import { describeOneCTarget, isOneCConfigured } from "@/lib/onecClient";
 
 export async function GET() {
   const hasGemini = Boolean(process.env.GEMINI_API_KEY?.trim());
@@ -22,5 +23,9 @@ export async function GET() {
     hasOpenAi,
     activeProvider,
     modelName,
+    // Whether the ERP push is a real OData call or a labelled simulation. The
+    // UI must never claim a live posting it did not make.
+    oneCConfigured: isOneCConfigured(),
+    oneCTarget: describeOneCTarget(),
   });
 }

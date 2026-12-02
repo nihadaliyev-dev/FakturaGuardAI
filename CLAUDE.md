@@ -38,7 +38,8 @@ npm test           # 49 regression tests: audit engine, exporters, ROI, OCR base
 |---|---|
 | `src/lib/auditEngine.ts` | **The crown jewel.** Pure TS. All math + 3-way match. No LLM. |
 | `src/lib/aiExtractor.ts` | Vision extraction (Gemini → OpenAI fallback → demo cache), zod-validated |
-| `src/lib/erpExporters.ts` | 1C XML, Logo/Excel CSV (UTF-8 BOM), SAP S/4HANA JSON + `buildAuditTrail()` |
+| `src/lib/erpExporters.ts` | **Real CommerceML 2.08** XML, Logo/Excel CSV (UTF-8 BOM), SAP S/4HANA JSON + `buildAuditTrail()` |
+| `src/lib/onecClient.ts` | Live 1C:Предприятие 8 OData client. Env-gated; falls back to a *labelled* simulation. |
 | `src/lib/roiModel.ts` | Pure ROI model behind the CFO sliders. No hidden constants. |
 | `src/lib/ocrBaseline.ts` | Naive OCR/template algorithm, kept executable for the proof screen. **Never call from the audit path.** |
 | `src/data/mockErpDb.ts` | 16 SKUs, 4 POs, 4 GRNs, 3 paid invoices, CBAR rates |
@@ -134,6 +135,43 @@ traced to the wrong ruleset is worse than an untraced one. The trail is built
 from `AuditResult`, never from the anomaly list (same net-vs-gross mixing trap as
 the leakage arithmetic). Tests assert the XML stays well-formed (no raw `<` can
 leak out of a detail string) and that the CSV stays rectangular at 24 columns.
+
+### 1C integration (`erpExporters.ts` → `generate1CXml`, `onecClient.ts`)
+
+The XML is **genuine CommerceML 2.08**, the format 1C:Предприятие 8 imports:
+root `<КоммерческаяИнформация ВерсияСхемы="2.08">`, then `Документ` →
+`Контрагенты` / `Товары` / `Налоги` in the schema's own element order, with OKEI
+unit codes (`796` штука, `166` кг, `112` литр, `006` метр) on `БазоваяЕдиница`
+because 1C resolves units by code, not by label. VÖEN goes in `ИНН`.
+
+It used to be bespoke Azerbaijani tags (`<Sənəd>`, `<MallarCədvəli>`) wrapped in
+a CommerceML-shaped envelope while `ErpExportModal` claimed "CommerceML 2.08
+strukturunda". No 1C base would have accepted it. Two tests now lock the real
+element names **and** assert the old invented ones are gone.
+
+Everything FakturaGuard-specific — verdict, blocked amount, every rule in the
+trail — rides in `<ЗначенияРеквизитов>`, CommerceML's sanctioned name/value
+extension point, which 1C surfaces under "Дополнительные реквизиты". A 1C that
+knows nothing about this product still imports the document.
+
+`onecClient.ts` is a real OData client, not a mock:
+
+- Configured via `ONEC_ODATA_URL` / `ONEC_USERNAME` / `ONEC_PASSWORD`
+  (+ optional entity-name overrides). Unset → `mode: "simulated"`, and
+  `ErpExportModal` **must** print the amber simulation notice. Never print a
+  fabricated `200 OK`; the old `/api/export-erp` did exactly that.
+- `GET /$metadata` first — proves the base is reachable *and* that the document
+  entity was actually added to the OData publication list.
+- Resolves the supplier by `ИНН` and every SKU by `Артикул`. **It never creates
+  master data.** An AP agent that invents counterparties in a production
+  accounting base is worse than one that refuses to post.
+- Posts with `Posted: false`. The agent delivers a prepared, traceable document;
+  a human in 1C decides when it hits the ledger.
+- `/api/export-erp` refuses outright (HTTP 409) when `audit.status === "RED"`.
+  Blocking the posting *is* the product.
+
+Untestable from this repo: no licensed 1C server here. Verify by publishing a 1C
+base on a web server with OData enabled and pointing `ONEC_ODATA_URL` at it.
 
 ### ROI model (`src/lib/roiModel.ts`, `CfoDashboard.tsx`)
 
@@ -258,6 +296,15 @@ returns the trap sample for any unrecognised upload. Filenames deliberately avoi
 `841`, `clean`, `temiz`, `101`, `standart`, which that function pattern-matches.
 
 ## Known gaps (not yet implemented)
+
+- The live 1C path has **never been run against a real 1C server** — there is no
+  licensed instance in this environment. The code is real and the failure modes
+  are handled, but "it posts to 1C" must be stated as *configurable*, not as
+  *demonstrated*, until someone points it at a base.
+- `pushToOneC` assumes the stock 1C:Бухгалтерия field names
+  (`Контрагент_Key`, `ВходящийДокументНомер`, `Товары[].Номенклатура_Key`). A
+  heavily modified configuration needs those remapped; the entity names are
+  already env-overridable, the field names are not.
 
 - `SUPPLIER_CONTACTS` in `mockErpDb.ts` covers only the four demo suppliers. An
   unknown VÖEN still produces a correct letter, but `DisputeModal` says the

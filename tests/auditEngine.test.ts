@@ -580,17 +580,76 @@ describe("export audit trail", () => {
     assert.equal(trail.at(-1)?.result, "PASS");
   });
 
-  it("embeds the journal and engine version into the 1C XML", () => {
+  it("emits real CommerceML 2.08, not a lookalike", () => {
     const r = runDeterministicAudit(clone(SAMPLE_TRAP_INVOICE));
     const xml = generate1CXml(r);
+
+    // The element names a 1C base actually imports. This file used to carry
+    // bespoke Azerbaijani tags under a CommerceML-shaped wrapper, while the UI
+    // claimed CommerceML — no 1C would have accepted it.
+    assert.ok(
+      xml.includes('<КоммерческаяИнформация ВерсияСхемы="2.08"'),
+      "CommerceML root element missing"
+    );
+    for (const el of [
+      "<Документ>",
+      "<Контрагенты>",
+      "<Контрагент>",
+      "<ХозОперация>",
+      "<Товары>",
+      "<Товар>",
+      "<БазоваяЕдиница",
+      "<ЦенаЗаЕдиницу>",
+      "<Количество>",
+      "<Налоги>",
+      "<ЗначенияРеквизитов>",
+    ]) {
+      assert.ok(xml.includes(el), `${el} missing from CommerceML output`);
+    }
+
+    // No remnant of the old invented schema.
+    for (const stale of ["<Sənəd>", "<MallarCədvəli>", "<AuditJurnalı", "<Sətir>"]) {
+      assert.equal(xml.includes(stale), false, `${stale} must be gone`);
+    }
+
+    // Both sides of the trade, keyed by VÖEN in the ИНН field 1C reads.
+    assert.ok(xml.includes("<Роль>Поставщик</Роль>"));
+    assert.ok(xml.includes("<Роль>Покупатель</Роль>"));
+    assert.ok(xml.includes(`<ИНН>${r.invoice.supplierVoen}</ИНН>`));
+
+    // OKEI unit code, not just a display label — 1C resolves units by code.
+    assert.ok(/<БазоваяЕдиница Код="\d{3}"/.test(xml), "OKEI code missing");
+  });
+
+  it("carries the whole audit trail inside ЗначенияРеквизитов", () => {
+    const r = runDeterministicAudit(clone(SAMPLE_TRAP_INVOICE));
+    const xml = generate1CXml(r);
+    const trail = buildAuditTrail(r);
+
     assert.ok(xml.includes(AUDIT_ENGINE_VERSION), "engine version must be stamped");
-    assert.ok(xml.includes("<AuditJurnalı"), "journal element missing");
-    assert.ok(xml.includes('kod="R8-DECISION"'), "decision rule missing from XML");
-    // the XML must stay well-formed: no raw angle brackets leaking from details
-    const bodies = xml.match(/<Təfərrüat>[\s\S]*?<\/Təfərrüat>/g) ?? [];
-    assert.ok(bodies.length > 0);
-    for (const b of bodies) {
-      assert.equal(b.slice("<Təfərrüat>".length, -"</Təfərrüat>".length).includes("<"), false);
+    assert.ok(
+      xml.includes("FakturaGuard.AuditMühərriki"),
+      "engine version requisite missing"
+    );
+    assert.ok(
+      xml.includes("R8-DECISION"),
+      "final decision rule missing from the XML"
+    );
+
+    // Every rule the engine ran reaches the posting — a trail that silently
+    // drops entries is worse than no trail.
+    const requisiteNames =
+      xml.match(/<Наименование>FakturaGuard\.Audit\[[\s\S]*?<\/Наименование>/g) ?? [];
+    assert.equal(requisiteNames.length, trail.length);
+
+    // The XML must stay well-formed: no raw angle brackets leaking from details.
+    const values = xml.match(/<Значение>[\s\S]*?<\/Значение>/g) ?? [];
+    assert.ok(values.length > 0);
+    for (const v of values) {
+      assert.equal(
+        v.slice("<Значение>".length, -"</Значение>".length).includes("<"),
+        false
+      );
     }
   });
 
