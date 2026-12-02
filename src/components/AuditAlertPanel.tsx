@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import type { AuditAnomaly } from "@/types/invoice";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { NUMBER_LOCALE } from "@/lib/i18n";
 
 interface AuditAlertPanelProps {
   anomalies: AuditAnomaly[];
@@ -20,7 +21,7 @@ export default function AuditAlertPanel({
   anomalies,
   onSelectLine,
 }: AuditAlertPanelProps) {
-  const { d, t, e, intlTag } = useI18n();
+  const { d, t, e } = useI18n();
 
   if (anomalies.length === 0) {
     return (
@@ -127,7 +128,7 @@ export default function AuditAlertPanel({
                     </div>
                     <div className="text-lg font-semibold font-mono text-rose-700">
                       +
-                      {anomaly.financialImpactAzn.toLocaleString(intlTag, {
+                      {anomaly.financialImpactAzn.toLocaleString(NUMBER_LOCALE, {
                         minimumFractionDigits: 2,
                         maximumFractionDigits: 2,
                       })}{" "}

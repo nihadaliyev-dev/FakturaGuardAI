@@ -16,6 +16,7 @@ import { naiveOcrMatch, naiveBlobConversion } from "@/lib/ocrBaseline";
 import type { ExtractedLineItem } from "@/types/invoice";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import type { Dictionary } from "@/lib/i18n";
+import { NUMBER_LOCALE } from "@/lib/i18n";
 
 interface ProbeInput {
   rawDescription: string;
@@ -113,7 +114,7 @@ const CAPABILITIES: {
 ];
 
 const num = (v: number, d = 2) =>
-  v.toLocaleString("en-US", {
+  v.toLocaleString(NUMBER_LOCALE, {
     minimumFractionDigits: d,
     maximumFractionDigits: d,
   });

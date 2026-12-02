@@ -9,6 +9,7 @@ import {
   type SampleScenarioId,
 } from "@/data/sampleInvoices";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { NUMBER_LOCALE } from "@/lib/i18n";
 import type { Dictionary } from "@/lib/i18n";
 
 interface UploadZoneProps {
@@ -75,7 +76,7 @@ export default function UploadZone({
   onUploadFile,
   isAnalyzing,
 }: UploadZoneProps) {
-  const { d, intlTag } = useI18n();
+  const { d } = useI18n();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
@@ -276,7 +277,7 @@ export default function UploadZone({
                   <span className="font-mono text-[0.75rem] text-slate-500">
                     {scenario.invoice.invoiceNumber} ·{" "}
                     <span className="text-slate-900 font-medium">
-                      {scenario.invoice.grandTotal.toLocaleString(intlTag, {
+                      {scenario.invoice.grandTotal.toLocaleString(NUMBER_LOCALE, {
                         minimumFractionDigits: 2,
                       })}{" "}
                       {scenario.invoice.currency}

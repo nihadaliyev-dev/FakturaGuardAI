@@ -31,7 +31,7 @@ import { MOCK_CATALOG } from "@/lib/catalogSource";
 import { az, ru, en, resolveEngineMessage } from "@/lib/i18n";
 import { PURCHASE_ORDERS } from "@/data/mockErpDb";
 import { naiveOcrMatch, naiveBlobConversion } from "@/lib/ocrBaseline";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import {
   buildAuditTrail,
@@ -1336,6 +1336,28 @@ describe("engine messages are translatable", () => {
       "orijinal mətn"
     );
     assert.equal(resolveEngineMessage(az, undefined, "orijinal mətn"), "orijinal mətn");
+  });
+
+  it("never formats a number with the selected locale", () => {
+    // `az-AZ` gives 8.530,00 under Node's full ICU and 8,530.00 in a browser
+    // that falls back, so a locale-driven readout rendered during SSR throws a
+    // hydration error on every page load. It would also move the decimal
+    // separator under the demo figures README.md and the deck quote verbatim.
+    const componentsDir = join(process.cwd(), "src", "components");
+    const offenders: string[] = [];
+
+    for (const file of readdirSync(componentsDir)) {
+      if (!file.endsWith(".tsx")) continue;
+      const source = readFileSync(join(componentsDir, file), "utf8");
+      if (/toLocaleString\(\s*intlTag/.test(source)) offenders.push(file);
+      if (/toLocaleString\(\s*"(?!en-US)/.test(source)) offenders.push(file);
+    }
+
+    assert.deepEqual(
+      offenders,
+      [],
+      `format numbers with NUMBER_LOCALE: ${offenders.join(", ")}`
+    );
   });
 
   it("the engine still emits its Azerbaijani prose for exports and the trail", () => {

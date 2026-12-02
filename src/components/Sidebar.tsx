@@ -13,6 +13,7 @@ import {
 import type { AppTab } from "@/types/invoice";
 import { AUDIT_ENGINE_VERSION } from "@/lib/erpExporters";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { NUMBER_LOCALE } from "@/lib/i18n";
 
 interface SidebarProps {
   activeTab: AppTab;
@@ -80,7 +81,7 @@ export default function Sidebar({
   blockedLeakageTotalAzn,
   auditedCount,
 }: SidebarProps) {
-  const { d, t, intlTag } = useI18n();
+  const { d, t } = useI18n();
   const navItems = useNavItems();
 
   const shieldLit = blockedLeakageTotalAzn > 0;
@@ -212,7 +213,7 @@ export default function Sidebar({
             key={blockedLeakageTotalAzn}
             className="mt-1.5 font-mono text-[1.5rem] font-semibold leading-none text-white animate-readout"
           >
-            {blockedLeakageTotalAzn.toLocaleString(intlTag, {
+            {blockedLeakageTotalAzn.toLocaleString(NUMBER_LOCALE, {
               minimumFractionDigits: 2,
               maximumFractionDigits: 2,
             })}

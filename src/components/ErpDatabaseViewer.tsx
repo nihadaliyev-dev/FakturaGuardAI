@@ -18,11 +18,12 @@ import {
   WAREHOUSE_GRNS,
 } from "@/data/mockErpDb";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { NUMBER_LOCALE } from "@/lib/i18n";
 
 type DbSubTab = "pos" | "grns" | "skus" | "history";
 
 export default function ErpDatabaseViewer() {
-  const { d, intlTag } = useI18n();
+  const { d } = useI18n();
   const [subTab, setSubTab] = useState<DbSubTab>("pos");
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -206,7 +207,7 @@ export default function ErpDatabaseViewer() {
                           {item.erpName}
                         </td>
                         <td className="py-2.5 text-right font-mono text-slate-700">
-                          {item.orderedQty.toLocaleString(intlTag)} {item.unit}
+                          {item.orderedQty.toLocaleString(NUMBER_LOCALE)} {item.unit}
                         </td>
                         <td className="py-2.5 text-right font-mono font-semibold text-emerald-700">
                           {item.contractedUnitPrice.toFixed(2)} {po.currency}/
@@ -276,11 +277,11 @@ export default function ErpDatabaseViewer() {
                                 : "text-emerald-700"
                             }
                           >
-                            {item.receivedQty.toLocaleString(intlTag)}{" "}
+                            {item.receivedQty.toLocaleString(NUMBER_LOCALE)}{" "}
                             {item.unit}
                           </strong>{" "}
                           <span className="text-slate-400">
-                            / {item.orderedQty.toLocaleString(intlTag)}
+                            / {item.orderedQty.toLocaleString(NUMBER_LOCALE)}
                           </span>
                         </span>
                       </div>
@@ -400,7 +401,7 @@ export default function ErpDatabaseViewer() {
                       {h.erpDocNumber}
                     </td>
                     <td className="py-3.5 px-4 text-right font-mono font-semibold text-slate-900">
-                      {h.totalAmountAzn.toLocaleString(intlTag, {
+                      {h.totalAmountAzn.toLocaleString(NUMBER_LOCALE, {
                         minimumFractionDigits: 2,
                       })}{" "}
                       AZN

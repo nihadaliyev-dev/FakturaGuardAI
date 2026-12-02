@@ -25,6 +25,7 @@ import type { CatalogItem, CatalogPayload } from "@/lib/catalogSource";
 import { PURCHASE_ORDERS } from "@/data/mockErpDb";
 import type { AuditResult } from "@/types/invoice";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { NUMBER_LOCALE } from "@/lib/i18n";
 
 let rowSeq = 0;
 const nextRowId = () => `row-${++rowSeq}`;
@@ -41,7 +42,7 @@ function emptyLine(): DraftLine {
 }
 
 const money = (v: number) =>
-  v.toLocaleString("en-US", {
+  v.toLocaleString(NUMBER_LOCALE, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });

@@ -15,6 +15,7 @@ import {
 import { findSupplierContact } from "@/data/mockErpDb";
 import type { AuditResult, DisputeDrafts } from "@/types/invoice";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { NUMBER_LOCALE } from "@/lib/i18n";
 
 interface DisputeModalProps {
   isOpen: boolean;
@@ -38,7 +39,7 @@ export default function DisputeModal({
   onClose,
   auditResult,
 }: DisputeModalProps) {
-  const { d, t, intlTag } = useI18n();
+  const { d, t } = useI18n();
   const contact = useMemo(
     () => findSupplierContact(auditResult.invoice.supplierVoen),
     [auditResult.invoice.supplierVoen]
@@ -117,7 +118,7 @@ export default function DisputeModal({
       )}?text=${encodeURIComponent(draft.whatsappBody)}`
     : "#";
 
-  const blockedAzn = auditResult.totalLeakageBlockedAzn.toLocaleString(intlTag, {
+  const blockedAzn = auditResult.totalLeakageBlockedAzn.toLocaleString(NUMBER_LOCALE, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });

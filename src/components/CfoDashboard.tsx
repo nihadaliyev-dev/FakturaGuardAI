@@ -24,6 +24,7 @@ import {
   type RoiAssumptions,
 } from "@/lib/roiModel";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { NUMBER_LOCALE } from "@/lib/i18n";
 import type { Dictionary } from "@/lib/i18n";
 
 interface CfoDashboardProps {
@@ -172,10 +173,10 @@ export default function CfoDashboard({
   sessionHistory,
   onJumpToAudit,
 }: CfoDashboardProps) {
-  const { d, t, intlTag } = useI18n();
+  const { d, t } = useI18n();
   const SLIDERS = useSliders(d);
   const azn = (v: number, digits = 2) =>
-    v.toLocaleString(intlTag, {
+    v.toLocaleString(NUMBER_LOCALE, {
       minimumFractionDigits: digits,
       maximumFractionDigits: digits,
     });
@@ -409,7 +410,7 @@ export default function CfoDashboard({
                       {s.label}
                     </label>
                     <span className="font-mono text-sm font-semibold text-slate-900 tabular-nums">
-                      {value.toLocaleString(intlTag, {
+                      {value.toLocaleString(NUMBER_LOCALE, {
                         minimumFractionDigits: s.digits ?? 0,
                         maximumFractionDigits: s.digits ?? 0,
                       })}

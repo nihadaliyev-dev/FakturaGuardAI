@@ -21,6 +21,7 @@ import CountUpAzn from "@/components/CountUpAzn";
 import type { AuditResult, ExtractedInvoice } from "@/types/invoice";
 import AuditAlertPanel from "./AuditAlertPanel";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { NUMBER_LOCALE } from "@/lib/i18n";
 
 interface SplitScreenReviewerProps {
   auditResult: AuditResult;
@@ -45,7 +46,7 @@ export default function SplitScreenReviewer({
   onOpenExport,
   onNewUpload,
 }: SplitScreenReviewerProps) {
-  const { d, t, e, intlTag } = useI18n();
+  const { d, t, e } = useI18n();
   const [selectedLine, setSelectedLine] = useState<number | null>(null);
   const [leftViewMode, setLeftViewMode] = useState<"structured" | "raw">(
     uploadedPreviewUrl && !uploadedMimeType?.includes("pdf")
@@ -487,7 +488,7 @@ export default function SplitScreenReviewer({
                           {line.priceOverchargeAzn > 0 && (
                             <span className="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-semibold tracking-wide">
                               {d.reviewer.badgeOvercharge}: +
-                              {line.priceOverchargeAzn.toLocaleString(intlTag, {
+                              {line.priceOverchargeAzn.toLocaleString(NUMBER_LOCALE, {
                                 minimumFractionDigits: 2,
                               })}{" "}
                               AZN
@@ -522,7 +523,7 @@ export default function SplitScreenReviewer({
                   <div className="flex justify-between text-slate-600">
                     <span>{d.reviewer.subtotalLabel}</span>
                     <span className="font-mono font-bold text-slate-900">
-                      {invoice.subtotal.toLocaleString(intlTag, {
+                      {invoice.subtotal.toLocaleString(NUMBER_LOCALE, {
                         minimumFractionDigits: 2,
                       })}{" "}
                       {invoice.currency}
@@ -531,7 +532,7 @@ export default function SplitScreenReviewer({
                   <div className="flex justify-between text-slate-600">
                     <span>{t(d.reviewer.vatWithRate, { rate: invoice.vatRate })}</span>
                     <span className="font-mono font-bold text-slate-900">
-                      {invoice.vatAmount.toLocaleString(intlTag, {
+                      {invoice.vatAmount.toLocaleString(NUMBER_LOCALE, {
                         minimumFractionDigits: 2,
                       })}{" "}
                       {invoice.currency}
@@ -540,7 +541,7 @@ export default function SplitScreenReviewer({
                   <div className="flex justify-between items-center pt-2 border-t border-slate-200 text-sm font-semibold text-slate-900">
                     <span>{d.reviewer.grandTotalLabel}</span>
                     <span className="font-mono text-base text-blue-700">
-                      {invoice.grandTotal.toLocaleString(intlTag, {
+                      {invoice.grandTotal.toLocaleString(NUMBER_LOCALE, {
                         minimumFractionDigits: 2,
                       })}{" "}
                       {invoice.currency}
@@ -592,7 +593,7 @@ export default function SplitScreenReviewer({
                     {d.reviewer.withVatLabel}:{" "}
                     <strong>
                       {auditResult.totalLeakageWithVatAzn.toLocaleString(
-                        intlTag,
+                        NUMBER_LOCALE,
                         {
                           minimumFractionDigits: 2,
                           maximumFractionDigits: 2,
@@ -655,7 +656,7 @@ export default function SplitScreenReviewer({
                   {d.reviewer.exactSubtotal}
                 </div>
                 <div className="text-base font-semibold font-mono text-slate-900 mt-0.5">
-                  {mathSummary.calculatedSubtotal.toLocaleString(intlTag, {
+                  {mathSummary.calculatedSubtotal.toLocaleString(NUMBER_LOCALE, {
                     minimumFractionDigits: 2,
                   })}{" "}
                   {invoice.currency}
@@ -667,7 +668,7 @@ export default function SplitScreenReviewer({
                   {t(d.reviewer.exactVat, { rate: invoice.vatRate })}
                 </div>
                 <div className="text-base font-semibold font-mono text-slate-900 mt-0.5">
-                  {mathSummary.calculatedVat.toLocaleString(intlTag, {
+                  {mathSummary.calculatedVat.toLocaleString(NUMBER_LOCALE, {
                     minimumFractionDigits: 2,
                   })}{" "}
                   {invoice.currency}
@@ -679,7 +680,7 @@ export default function SplitScreenReviewer({
                   {d.reviewer.grossTotal}
                 </div>
                 <div className="text-base font-semibold font-mono text-slate-900 mt-0.5">
-                  {mathSummary.calculatedGrandTotalAzn.toLocaleString(intlTag, {
+                  {mathSummary.calculatedGrandTotalAzn.toLocaleString(NUMBER_LOCALE, {
                     minimumFractionDigits: 2,
                   })}{" "}
                   AZN
@@ -691,7 +692,7 @@ export default function SplitScreenReviewer({
                   {d.reviewer.payableLabel}
                 </div>
                 <div className="text-base font-semibold font-mono text-blue-950 mt-0.5">
-                  {mathSummary.approvedPayableGrossAzn.toLocaleString(intlTag, {
+                  {mathSummary.approvedPayableGrossAzn.toLocaleString(NUMBER_LOCALE, {
                     minimumFractionDigits: 2,
                   })}{" "}
                   AZN
@@ -838,7 +839,7 @@ export default function SplitScreenReviewer({
                         {/* Normalized ERP Quantity */}
                         <td className="py-3.5 px-3 font-mono">
                           <div className="font-semibold text-slate-900">
-                            {line.normalizedQty.toLocaleString(intlTag)}{" "}
+                            {line.normalizedQty.toLocaleString(NUMBER_LOCALE)}{" "}
                             <span className="text-blue-700">
                               {line.normalizedUnit}
                             </span>

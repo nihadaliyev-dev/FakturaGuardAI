@@ -46,6 +46,22 @@ export function isLocale(value: unknown): value is Locale {
   return value === "az" || value === "ru" || value === "en";
 }
 
+/**
+ * Every money and quantity readout formats with THIS locale, never with the
+ * selected one. Two reasons, both load-bearing:
+ *
+ * 1. `az-AZ` renders `8.530,00` under Node's full ICU and `8,530.00` in a
+ *    browser that falls back — the server and client HTML then disagree and
+ *    React throws a hydration error on every page load.
+ * 2. The demo figures are quoted verbatim in README.md and in the deck
+ *    (`1,490.00`, `1,758.20`, `11,732`). A decimal separator that moves with
+ *    the UI language would make the screen disagree with the pitch.
+ *
+ * The numbers are instrument readouts, not prose. The labels around them
+ * translate; the digits do not move.
+ */
+export const NUMBER_LOCALE = "en-US";
+
 export function intlTagFor(locale: Locale): string {
   return LOCALES.find((l) => l.id === locale)?.intlTag ?? "az-AZ";
 }
