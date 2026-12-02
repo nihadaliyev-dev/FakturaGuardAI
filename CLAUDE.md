@@ -23,8 +23,9 @@ APIs; this project runs Next **16.4.6** with Turbopack, newer than most training
 ```bash
 npm run dev        # Next 16 + Turbopack, http://localhost:3000
 npm run build      # production build
+# CI runs audit+typecheck+test+build on every push (.github/workflows/ci.yml)
 npm run typecheck  # tsc --noEmit
-npm test           # 21 audit-engine regression tests (node:test)
+npm test           # 30 audit-engine regression tests (node:test)
 ```
 
 `npm test` compiles to `.test-build/` via `tests/tsconfig.json`, then runs
@@ -78,6 +79,22 @@ phantom shortage. Order is now strict:
 4. Fall back to the extractor's factor, then 1.
 
 Do not reorder. Four tests guard this.
+
+### SKU matching is scored, not first-match
+
+`matchSku()` scores every catalogue entry and returns the best, or `null`. It
+replaced a first-match-wins substring scan whose result depended on `ERP_SKUS`
+declaration order. Weights: full ERP name +60, longest matching alias +30+len,
+part-number tokens +6+2×len each (strongest industrial signal), generic word
+overlap capped at +15. Below `MIN_ACCEPT_SCORE` (30) or on an exact tie it
+returns `null` — an ambiguous line goes to an accountant, never to a guess.
+
+`foldText()` strips Azerbaijani diacritics (ə→e, ğ→g, ı→i, ş→s …) so OCR noise
+and non-AZ keyboards still match. Cyrillic is **not** transliterated: it is a
+different script and the catalogue carries explicit Russian aliases.
+
+Every match records `skuMatchScore` + `skuMatchNote` on the audited line, shown
+under the SKU dropdown so an accountant can see *why* it matched.
 
 ### Leakage arithmetic
 
@@ -140,13 +157,11 @@ returns the trap sample for any unrecognised upload. Filenames deliberately avoi
 
 - Duplicate detection keys on `invoiceNumber + VÖEN` only — same supplier, same PO,
   same amount with a new number is not flagged.
-- `resolveSku` is naive substring matching, first-match-wins on `ERP_SKUS` order.
 - No supplier contact data, so `DisputeModal`'s `mailto:` opens with no recipient.
 - `DisputeDrafts.generatedBy` has a `"live-ai"` variant that is never produced —
   dispute letters are deterministic templates. Do not call them AI-generated.
 - `CfoDashboard` baseline KPIs are seeded constants (labelled as such in the UI);
   `leakageCategories` percentages are hardcoded and drift from the live amounts.
-- Not a git repository.
 
 ## House rules
 

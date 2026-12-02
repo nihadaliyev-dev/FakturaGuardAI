@@ -778,6 +778,22 @@ export default function SplitScreenReviewer({
                               ))}
                             </select>
                           </div>
+
+                          {/* Explainability: why the agent chose this SKU. */}
+                          {line.skuMatchNote && (
+                            <div
+                              className="mt-1.5 flex items-start gap-1 text-[10px] leading-snug text-slate-500"
+                              title={`Uyğunluq balı: ${line.skuMatchScore}/100`}
+                            >
+                              <Wand2 className="w-3 h-3 mt-px shrink-0 text-indigo-500" />
+                              <span>
+                                <strong className="text-indigo-700">
+                                  {line.skuMatchScore}/100
+                                </strong>{" "}
+                                — {line.skuMatchNote}
+                              </span>
+                            </div>
+                          )}
                         </td>
 
                         {/* Editable Raw Quantity */}

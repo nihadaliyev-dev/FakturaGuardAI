@@ -3,7 +3,7 @@
 [![CI](https://github.com/nihadaliyev-dev/FakturaGuardAI/actions/workflows/ci.yml/badge.svg)](https://github.com/nihadaliyev-dev/FakturaGuardAI/actions/workflows/ci.yml)
 [![Next.js 16](https://img.shields.io/badge/Next.js-16.4-black?logo=next.js)](https://nextjs.org)
 [![TypeScript strict](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
-[![Testlər](https://img.shields.io/badge/audit%20engine-21%20test-success)](./tests/auditEngine.test.ts)
+[![Testlər](https://img.shields.io/badge/audit%20engine-30%20test-success)](./tests/auditEngine.test.ts)
 
 > **Industry 4.0 Hackathon 2026 (Bakı, Azərbaycan)** üçün hazırlanmış sənaye səviyyəli **Multimodal AI + Deterministik Riyazi Qalxan + 3-Tərəfli Üzləşdirmə (PO / Anbar / Faktura)** platforması.
 
@@ -26,7 +26,7 @@
 - **Deterministik Riyazi Qalxan (`src/lib/auditEngine.ts`):** LLM riyaziyyatına etibar edilmir — bütün `miqdar × vahid qiymət`, `Subtotal`, `18% ƏDV` və `Yekun` məbləğlər saf TypeScript mühərrikində yenidən hesablanır.
 - **3-Tərəfli Üzləşdirmə (3-Way Match):** Hər bir sətir aktiv **Satınalma Sifarişi (PO)**, **Anbar Qəbul Aktı (GRN)** və **Ödənilmiş Fakturalar Tarixçəsi** ilə tutuşdurulur.
 - **Müqavilədən Kənar Mal Nəzarəti:** Kataloqda mövcud olan, lakin aktiv PO-ya daxil olmayan məhsullar avtomatik təsdiqlənmir — müqavilə qiyməti olmadığı üçün onlar Satınalma Departamentinin təsdiqinə yönləndirilir (nəzarətsiz xərcin qarşısının alınması).
-- **Regres Test Örtüyü:** `npm test` — audit mühərriki üzrə **21 deterministik test** (demo rəqəmləri, vahid çevrilməsi, ƏDV hesabı, valyuta çevrilməsi və triaj bütövlüyü).
+- **Regres Test Örtüyü:** `npm test` — audit mühərriki üzrə **30 deterministik test** (demo rəqəmləri, vahid çevrilməsi, ƏDV hesabı, valyuta çevrilməsi və triaj bütövlüyü).
 - **İşıqfor Qərar Sistemi və Avtonom Hərəkət:**
   - **YAŞIL (Avto-Təsdiq):** 100% uyğun → Bir-kliklə **1C:Mühasibatlıq 8.3 XML**, **Excel/Logo CSV (UTF-8 BOM)** və **SAP S/4HANA JSON API** eksportu.
   - **SARI (Yoxlama):** Naməlum SKU və ya aşağı əminlik → Mühasib üçün cədvəldə birbaşa redaktə (*Human-in-the-Loop*).

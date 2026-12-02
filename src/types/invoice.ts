@@ -154,6 +154,9 @@ export interface AuditedLineItem extends ExtractedLineItem {
   qtyShortageAzn: number;
   lineStatus: TrafficLightStatus;
   statusNote: string;
+  /** Why the matcher chose this SKU (0-100 confidence + human-readable reason). */
+  skuMatchScore: number | null;
+  skuMatchNote: string | null;
 }
 
 export interface AgentReasoningStep {

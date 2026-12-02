@@ -11,7 +11,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { runDeterministicAudit, resolveConversion, resolveSku } from "@/lib/auditEngine";
+import {
+  runDeterministicAudit,
+  resolveConversion,
+  resolveSku,
+  matchSku,
+} from "@/lib/auditEngine";
 import {
   SAMPLE_CLEAN_INVOICE,
   SAMPLE_TRAP_INVOICE,
@@ -192,6 +197,99 @@ describe("unit conversion (regression: 100x inflation)", () => {
       });
       assert.equal(resolveConversion(l, resolveSku(l)).factor, 1, `unit: ${unit}`);
     }
+  });
+});
+
+// --------------------------------------------------------------------------
+// Semantic SKU matching — scored, order-independent, never guesses.
+// --------------------------------------------------------------------------
+
+describe("semantic SKU matching", () => {
+  const byDescription = (rawDescription: string) =>
+    matchSku(line({ rawDescription, mappedSkuCode: null }));
+
+  it("maps every supplier spelling in the demo catalogue", () => {
+    const cases: Array<[string, string]> = [
+      ["Polad Lövhə ST37 (4mm) isti yayma", "SKU-3011"],
+      ["Qaynaq Elektrodu ESAB OK 46.00 (5kq paket)", "SKU-3055"],
+      ["Kəsmə Diski Ø230x2.0mm Bosch Professional", "SKU-5018"],
+      ["Sənaye Qoruyucu Əlcək Nitril (Cüt)", "SKU-6012"],
+      ["Paslanmaz Polad Boru Ø50mm AISI 304", "SKU-3089"],
+      ["Antikorroziv Astar Boya Boz (20L vedrə)", "SKU-2095"],
+      ["Sənaye Rulmanı SKF 6205-2RS (İsveç)", "SKU-1088"],
+      ["Metal Bərkidici Bolt M12x40 (Qutu 100 əd)", "SKU-4092"],
+      ["Siemens Contactor 3RT2026-1BB40 24V DC", "SKU-7014"],
+      ["Ötürücü Qayış Optibelt SPA-1600", "SKU-1094"],
+      ["Güc Kabeli NYY-J 4x16 mm² (Mis)", "SKU-7040"],
+      ["Təzyiq Sensoru Danfoss MBS 3000 (0-16 bar)", "SKU-8019"],
+      ["Festo Pneumatic Cylinder DSBC-63-200", "SKU-1120"],
+      ["Altıbucaqlı Qayka M12 DIN 934 (Sinklənmiş)", "SKU-4115"],
+    ];
+    for (const [description, expected] of cases) {
+      assert.equal(byDescription(description)?.sku.skuCode, expected, description);
+    }
+  });
+
+  it("maps Russian and English descriptions to the same SKUs", () => {
+    assert.equal(
+      byDescription("Масло гидравл. 20л канистр (ISO VG 46)")?.sku.skuCode,
+      "SKU-2041"
+    );
+    assert.equal(
+      byDescription("Масло редукторное Mobilgear 600 XP 220 (20л канистр)")?.sku.skuCode,
+      "SKU-2062"
+    );
+    assert.equal(
+      byDescription("Deep groove ball bearing SKF 6205-2RS")?.sku.skuCode,
+      "SKU-1088"
+    );
+  });
+
+  it("survives OCR noise: missing Azerbaijani diacritics", () => {
+    // A scanner or a non-AZ keyboard drops ə / ğ / ı / ş.
+    assert.equal(byDescription("Senaye Rulmani SKF 6205-2RS")?.sku.skuCode, "SKU-1088");
+    assert.equal(byDescription("Otürücü Qayis Optibelt SPA-1600")?.sku.skuCode, "SKU-1094");
+    assert.equal(byDescription("Tezyiq Sensoru Danfoss MBS 3000")?.sku.skuCode, "SKU-8019");
+  });
+
+  it("does not confuse two different M12 fasteners", () => {
+    // Bolt M12x40 and Nut M12 DIN 934 share the 'M12' prefix but are distinct SKUs.
+    assert.equal(byDescription("Bolt M12x40 sinklənmiş")?.sku.skuCode, "SKU-4092");
+    assert.equal(byDescription("Qayka M12 DIN 934")?.sku.skuCode, "SKU-4115");
+  });
+
+  it("returns null for a genuinely unknown item rather than guessing", () => {
+    assert.equal(byDescription("Xüsusi Kalibrləmə Adapteri G1/2-M20 (Yeni Kataloqsuz)"), null);
+    assert.equal(byDescription("Ofis üçün A4 kağız 80 q/m2"), null);
+    assert.equal(byDescription(""), null);
+  });
+
+  it("explains every match it makes", () => {
+    const m = byDescription("Sənaye Rulmanı SKF 6205-2RS (İsveç)");
+    assert.ok(m, "expected a match");
+    assert.ok(m!.score >= 30);
+    assert.ok(m!.matchedOn.length > 0, "an accountant must see WHY it matched");
+    assert.match(m!.matchedOn, /6205/);
+  });
+
+  it("is independent of ERP_SKUS declaration order", () => {
+    // SKU-2041 is first in the catalogue. A description that merely shares a
+    // weak token with it must not win by position alone.
+    const m = byDescription("Antikorroziv Astar Boya Boz 20L");
+    assert.equal(m?.sku.skuCode, "SKU-2095");
+  });
+
+  it("records the match score and reason on the audited line", () => {
+    const r = runDeterministicAudit(clone(SAMPLE_TRAP_INVOICE));
+    for (const l of r.auditedLines) {
+      assert.ok(typeof l.skuMatchScore === "number", "score recorded");
+      assert.ok(l.skuMatchNote, "reason recorded");
+    }
+  });
+
+  it("resolveSku stays a thin wrapper over matchSku", () => {
+    const l = line({ rawDescription: "Festo Pneumatic Cylinder DSBC-63-200" });
+    assert.equal(resolveSku(l)?.skuCode, matchSku(l)?.sku.skuCode);
   });
 });
 

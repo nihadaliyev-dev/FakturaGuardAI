@@ -32,29 +32,148 @@ function formatAzn(amount: number): string {
   });
 }
 
+export interface SkuMatch {
+  sku: ErpSku;
+  /** 0-100. Below MIN_ACCEPT_SCORE the line is left unmapped for human review. */
+  score: number;
+  /** Azerbaijani explanation of WHY this SKU was chosen — shown to the accountant. */
+  matchedOn: string;
+}
+
+/** A match this weak is not a match; the line goes to human review instead. */
+const MIN_ACCEPT_SCORE = 30;
+
 /**
- * Resolves SKU from mappedSkuCode or via semantic alias matching if raw description matches ERP catalog.
+ * Folds Azerbaijani diacritics and strips punctuation so that OCR noise and
+ * keyboard-layout differences do not break matching: a supplier who types
+ * "Hidravlik Yag ISO 46" (no ğ) must still reach SKU-2041.
+ *
+ * Cyrillic is deliberately NOT transliterated — it is a different script, not
+ * an accent, and the catalogue carries explicit Russian aliases for it.
  */
-export function resolveSku(line: ExtractedLineItem): ErpSku | null {
+function foldText(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/ə/g, "e")
+    .replace(/ğ/g, "g")
+    .replace(/ı/g, "i")
+    .replace(/ö/g, "o")
+    .replace(/ş/g, "s")
+    .replace(/ü/g, "u")
+    .replace(/ç/g, "c")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+/**
+ * Tokens carrying a digit — part numbers, dimensions, grades: 6205, m12x40,
+ * 3rt2026, 1bb40, spa 1600, 4x16, 20л. In an industrial catalogue these are by
+ * far the strongest identity signal, so they are scored heavily.
+ */
+function partNumberTokens(folded: string): Set<string> {
+  return new Set(
+    folded.split(" ").filter((t) => t.length >= 2 && /\d/.test(t))
+  );
+}
+
+function contentWords(folded: string): Set<string> {
+  return new Set(folded.split(" ").filter((w) => w.length >= 4));
+}
+
+/**
+ * Scores every catalogue entry against the supplier's free-text description and
+ * returns the single best match, or null.
+ *
+ * This replaces a first-match-wins substring scan whose result depended on the
+ * declaration order of ERP_SKUS: a 6-character alias appearing early in the
+ * array beat a full ERP-name match appearing later. Scoring removes that
+ * ordering dependence entirely, and an exact tie is now reported as "no match"
+ * so an ambiguous line reaches an accountant instead of being silently guessed.
+ */
+export function matchSku(line: ExtractedLineItem): SkuMatch | null {
+  // The extractor's explicit code is authoritative when it names a real SKU.
   if (line.mappedSkuCode) {
     const exact = ERP_SKUS.find(
       (s) => s.skuCode.toUpperCase() === line.mappedSkuCode?.toUpperCase()
     );
-    if (exact) return exact;
+    if (exact) {
+      return {
+        sku: exact,
+        score: 100,
+        matchedOn: `SKU kodu birbaşa uyğunlaşdı (${exact.skuCode})`,
+      };
+    }
   }
 
-  const descLower = line.rawDescription.toLowerCase();
+  const desc = foldText(line.rawDescription);
+  if (!desc) return null;
+
+  const descParts = partNumberTokens(desc);
+  const descWords = contentWords(desc);
+
+  let best: SkuMatch | null = null;
+  let runnerUpScore = 0;
+
   for (const sku of ERP_SKUS) {
-    if (descLower.includes(sku.erpName.toLowerCase())) {
-      return sku;
+    const foldedName = foldText(sku.erpName);
+    const foldedAliases = sku.aliases.map(foldText);
+    const reasons: string[] = [];
+    let score = 0;
+
+    // Full ERP name present verbatim — the strongest textual signal.
+    if (foldedName && desc.includes(foldedName)) {
+      score += 60;
+      reasons.push("ERP adı tam uyğun gəldi");
     }
-    for (const alias of sku.aliases) {
-      if (descLower.includes(alias.toLowerCase())) {
-        return sku;
+
+    // Longest matching alias wins: a longer alias is a more specific claim.
+    let bestAlias = "";
+    for (const alias of foldedAliases) {
+      if (alias && desc.includes(alias) && alias.length > bestAlias.length) {
+        bestAlias = alias;
       }
     }
+    if (bestAlias) {
+      score += 30 + Math.min(bestAlias.length, 30);
+      reasons.push(`çoxdilli sinonim: "${bestAlias}"`);
+    }
+
+    // Catalogue / part numbers.
+    const skuParts = partNumberTokens(
+      `${foldedName} ${foldedAliases.join(" ")}`
+    );
+    const sharedParts = [...descParts].filter((t) => skuParts.has(t));
+    if (sharedParts.length > 0) {
+      score += sharedParts.reduce((acc, t) => acc + 6 + t.length * 2, 0);
+      reasons.push(`kataloq nömrəsi: ${sharedParts.join(", ")}`);
+    }
+
+    // Generic word overlap is a weak tiebreaker only, hence the hard cap.
+    const skuWords = contentWords(`${foldedName} ${foldedAliases.join(" ")}`);
+    const sharedWords = [...descWords].filter((w) => skuWords.has(w));
+    score += Math.min(sharedWords.length * 3, 15);
+
+    if (score > (best?.score ?? 0)) {
+      runnerUpScore = best?.score ?? 0;
+      best = {
+        sku,
+        score: Math.min(100, score),
+        matchedOn: reasons.join(" • ") || "qismən söz uyğunluğu",
+      };
+    } else if (score > runnerUpScore) {
+      runnerUpScore = score;
+    }
   }
-  return null;
+
+  if (!best || best.score < MIN_ACCEPT_SCORE) return null;
+  // Two catalogue entries fit equally well: never guess, hand it to a human.
+  if (best.score === runnerUpScore) return null;
+  return best;
+}
+
+/** Convenience wrapper: the matched SKU, or null. */
+export function resolveSku(line: ExtractedLineItem): ErpSku | null {
+  return matchSku(line)?.sku ?? null;
 }
 
 /**
@@ -202,7 +321,8 @@ export function runDeterministicAudit(invoice: ExtractedInvoice): AuditResult {
   let firstConversionExample = "";
 
   for (const rawLine of invoice.lineItems) {
-    const sku = resolveSku(rawLine);
+    const skuMatch = matchSku(rawLine);
+    const sku = skuMatch?.sku ?? null;
     const conv = resolveConversion(rawLine, sku);
     const normalizedQty = round4(rawLine.rawQuantity * conv.factor);
 
@@ -442,6 +562,8 @@ export function runDeterministicAudit(invoice: ExtractedInvoice): AuditResult {
       qtyShortageAzn,
       lineStatus,
       statusNote: lineNotes.join(" • "),
+      skuMatchScore: skuMatch?.score ?? null,
+      skuMatchNote: skuMatch?.matchedOn ?? null,
     });
   }
 
