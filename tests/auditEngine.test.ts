@@ -19,6 +19,7 @@ import {
   summarizeLeakageByCategory,
 } from "@/lib/auditEngine";
 import { computeRoi, DEFAULT_ROI_ASSUMPTIONS } from "@/lib/roiModel";
+import { coerceExtraction, ExtractedInvoiceSchema } from "@/lib/aiExtractor";
 import {
   auditDraft,
   autoResolveDescription,
@@ -1023,5 +1024,115 @@ describe("document composer", () => {
     const hits = searchCatalog("hidravlik yag", MOCK_CATALOG);
     assert.ok(hits.some((h) => h.skuCode === "SKU-2041"));
     assert.equal(searchCatalog("a", MOCK_CATALOG).length, 0); // too short to guess
+  });
+});
+
+// --------------------------------------------------------------------------
+// Vision extraction tolerance. A real supplier invoice does not carry our
+// internal GRN number, and an unfamiliar date format comes back null. The
+// schema used to reject the whole extraction over one null, and the caller
+// then fell SILENTLY to the demo cache — a judge uploading their own invoice
+// got a confident audit of someone else's document.
+// --------------------------------------------------------------------------
+
+describe("vision extraction tolerance", () => {
+  const minimalRealInvoice = {
+    invoiceNumber: "INV-9001",
+    invoiceDate: null,
+    supplierName: "Naməlum Təchizatçı MMC",
+    supplierVoen: "1234567890",
+    poNumber: null,
+    grnNumber: null,
+    currency: null,
+    subtotal: null,
+    vatRate: null,
+    vatAmount: null,
+    grandTotal: null,
+    lineItems: [
+      {
+        lineNumber: 1,
+        rawDescription: "Polad lövhə 4mm",
+        rawQuantity: 100,
+        rawUnit: "kq",
+        unitPrice: 1.8,
+        lineTotal: 180,
+        mappedSkuCode: null,
+        normalizedQty: null,
+        normalizedUnit: null,
+        conversionFactor: null,
+        conversionNote: null,
+        confidenceScore: null,
+      },
+    ],
+  };
+
+  it("survives the nulls a vision model actually returns", () => {
+    const parsed = ExtractedInvoiceSchema.parse(
+      coerceExtraction(minimalRealInvoice)
+    );
+    assert.equal(parsed.invoiceNumber, "INV-9001");
+    assert.equal(parsed.invoiceDate, "");
+    assert.equal(parsed.grnNumber, undefined);
+    assert.equal(parsed.currency, "AZN");
+    assert.equal(parsed.vatRate, 18);
+    assert.equal(parsed.lineItems.length, 1);
+  });
+
+  it("never invents a SKU while filling blanks", () => {
+    const parsed = ExtractedInvoiceSchema.parse(
+      coerceExtraction({
+        ...minimalRealInvoice,
+        lineItems: [
+          { ...minimalRealInvoice.lineItems[0], mappedSkuCode: "   " },
+        ],
+      })
+    );
+    assert.equal(parsed.lineItems[0].mappedSkuCode, null);
+  });
+
+  it("keeps a missing conversion factor at 1 rather than zero", () => {
+    const parsed = ExtractedInvoiceSchema.parse(
+      coerceExtraction(minimalRealInvoice)
+    );
+    assert.equal(parsed.lineItems[0].conversionFactor, 1);
+    // normalizedQty falls back to the billed quantity, never to zero
+    assert.equal(parsed.lineItems[0].normalizedQty, 100);
+    assert.equal(parsed.lineItems[0].normalizedUnit, "kq");
+  });
+
+  it("reads supplier totals written as text in either decimal convention", () => {
+    const parsed = ExtractedInvoiceSchema.parse(
+      coerceExtraction({
+        ...minimalRealInvoice,
+        subtotal: "13 581,80",
+        vatAmount: "2,071.80",
+        grandTotal: "15653.60 AZN",
+      })
+    );
+    assert.equal(parsed.subtotal, 13581.8);
+    assert.equal(parsed.vatAmount, 2071.8);
+    assert.equal(parsed.grandTotal, 15653.6);
+  });
+
+  it("drops empty filler rows but keeps every real line", () => {
+    const parsed = ExtractedInvoiceSchema.parse(
+      coerceExtraction({
+        ...minimalRealInvoice,
+        lineItems: [
+          minimalRealInvoice.lineItems[0],
+          { rawDescription: "", rawQuantity: 0 },
+          { ...minimalRealInvoice.lineItems[0], lineNumber: 3 },
+        ],
+      })
+    );
+    assert.equal(parsed.lineItems.length, 2);
+  });
+
+  it("still refuses a document with no lines at all", () => {
+    assert.throws(() =>
+      ExtractedInvoiceSchema.parse(
+        coerceExtraction({ ...minimalRealInvoice, lineItems: [] })
+      )
+    );
   });
 });

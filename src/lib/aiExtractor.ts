@@ -25,12 +25,12 @@ export const OPENAI_MODEL = "gpt-4o-mini";
 export const ExtractedLineItemSchema = z.object({
   lineNumber: z.number().int().positive(),
   rawDescription: z.string(),
-  rawQuantity: z.number().positive(),
+  rawQuantity: z.number().nonnegative(),
   rawUnit: z.string(),
   unitPrice: z.number().nonnegative(),
   lineTotal: z.number().nonnegative(),
   mappedSkuCode: z.string().nullable(),
-  normalizedQty: z.number().positive(),
+  normalizedQty: z.number().nonnegative(),
   normalizedUnit: z.string(),
   conversionFactor: z.number().positive(),
   conversionNote: z.string().nullable(),
@@ -52,6 +52,109 @@ export const ExtractedInvoiceSchema = z.object({
   grandTotal: z.number().nonnegative(),
   lineItems: z.array(ExtractedLineItemSchema).min(1),
 });
+
+/** Azerbaijani standard VAT. Used only when the model reports no rate at all. */
+const DEFAULT_VAT_RATE = 18;
+
+function asText(value: unknown): string {
+  if (typeof value === "string") return value.trim();
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return "";
+}
+
+function asNumber(value: unknown, fallback = 0): number {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string") {
+    // Supplier totals arrive as "13 581,80", "13,581.80" or "1 490.00 AZN".
+    const cleaned = value.replace(/[^\d,.-]/g, "");
+    const normalized =
+      cleaned.includes(",") && cleaned.lastIndexOf(",") > cleaned.lastIndexOf(".")
+        ? cleaned.replace(/\./g, "").replace(",", ".")
+        : cleaned.replace(/,/g, "");
+    const n = Number.parseFloat(normalized);
+    if (Number.isFinite(n)) return n;
+  }
+  return fallback;
+}
+
+/**
+ * Makes a vision model's answer survivable before it reaches the schema.
+ *
+ * A real supplier invoice does NOT carry our internal GRN number, and a date in
+ * an unfamiliar format comes back as `null`. The schema used to reject the whole
+ * extraction for a single null, and `extractInvoiceData` then fell silently to
+ * the demo cache — so a judge uploading their own invoice got a confident audit
+ * of someone else's document. Missing is not the same as invalid.
+ *
+ * Every default here is a *blank*, never a guess: numbers become 0 and are
+ * recomputed by `auditEngine` anyway, strings become empty, and an unidentified
+ * SKU stays `null` so the line routes to a human. The one substantive default is
+ * the VAT rate, which is a jurisdiction constant rather than a reading.
+ */
+export function coerceExtraction(raw: unknown): unknown {
+  if (!raw || typeof raw !== "object") return raw;
+  const r = raw as Record<string, unknown>;
+
+  const rawLines = Array.isArray(r.lineItems) ? r.lineItems : [];
+  const lineItems = rawLines
+    .map((item, idx) => {
+      const l = (item ?? {}) as Record<string, unknown>;
+      const rawQuantity = Math.max(0, asNumber(l.rawQuantity));
+      const factorRaw = asNumber(l.conversionFactor, 1);
+      const conversionFactor = factorRaw > 0 ? factorRaw : 1;
+      const normalizedRaw = asNumber(l.normalizedQty, rawQuantity);
+
+      return {
+        lineNumber: Math.max(1, Math.trunc(asNumber(l.lineNumber, idx + 1))),
+        rawDescription: asText(l.rawDescription),
+        rawQuantity,
+        rawUnit: asText(l.rawUnit),
+        unitPrice: Math.max(0, asNumber(l.unitPrice)),
+        lineTotal: Math.max(0, asNumber(l.lineTotal)),
+        // Never invent a SKU: anything that is not a non-empty string is null,
+        // which routes the line to an accountant.
+        mappedSkuCode:
+          typeof l.mappedSkuCode === "string" && l.mappedSkuCode.trim()
+            ? l.mappedSkuCode.trim()
+            : null,
+        normalizedQty: Math.max(0, normalizedRaw > 0 ? normalizedRaw : rawQuantity),
+        normalizedUnit: asText(l.normalizedUnit) || asText(l.rawUnit),
+        conversionFactor,
+        conversionNote:
+          typeof l.conversionNote === "string" && l.conversionNote.trim()
+            ? l.conversionNote.trim()
+            : null,
+        confidenceScore: Math.min(
+          100,
+          Math.max(0, asNumber(l.confidenceScore, 50))
+        ),
+      };
+    })
+    // A line with no description and no quantity is noise the model emitted,
+    // not a row on the document.
+    .filter((l) => l.rawDescription !== "" || l.rawQuantity > 0);
+
+  const currency = asText(r.currency).toUpperCase();
+  const vatRate = asNumber(r.vatRate, DEFAULT_VAT_RATE);
+  const grnNumber = asText(r.grnNumber);
+  const supplierIban = asText(r.supplierIban);
+
+  return {
+    invoiceNumber: asText(r.invoiceNumber),
+    invoiceDate: asText(r.invoiceDate),
+    supplierName: asText(r.supplierName),
+    supplierVoen: asText(r.supplierVoen),
+    ...(supplierIban ? { supplierIban } : {}),
+    poNumber: asText(r.poNumber),
+    ...(grnNumber ? { grnNumber } : {}),
+    currency: ["AZN", "USD", "EUR", "TRY"].includes(currency) ? currency : "AZN",
+    subtotal: Math.max(0, asNumber(r.subtotal)),
+    vatRate: Math.max(0, vatRate),
+    vatAmount: Math.max(0, asNumber(r.vatAmount)),
+    grandTotal: Math.max(0, asNumber(r.grandTotal)),
+    lineItems,
+  };
+}
 
 function buildSystemPrompt(): string {
   const skuContext = ERP_SKUS.map(
@@ -156,7 +259,7 @@ async function extractWithGemini(
 
   const text = response.text || "";
   const parsed = JSON.parse(cleanJsonString(text));
-  const validated = ExtractedInvoiceSchema.parse(parsed);
+  const validated = ExtractedInvoiceSchema.parse(coerceExtraction(parsed));
   return normalizeConfidenceScale({
     ...validated,
     sourceType: "upload",
@@ -212,7 +315,7 @@ async function extractWithOpenAi(
 
   const rawText = completion.choices[0]?.message?.content || "{}";
   const parsed = JSON.parse(cleanJsonString(rawText));
-  const validated = ExtractedInvoiceSchema.parse(parsed);
+  const validated = ExtractedInvoiceSchema.parse(coerceExtraction(parsed));
   return normalizeConfidenceScale({
     ...validated,
     sourceType: "upload",

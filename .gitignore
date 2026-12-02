@@ -29,3 +29,6 @@ next-env.d.ts
 
 # test build output
 /.test-build/
+
+# Pitch deck - local only
+*.pptx

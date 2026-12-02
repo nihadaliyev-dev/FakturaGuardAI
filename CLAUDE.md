@@ -25,7 +25,7 @@ npm run dev        # Next 16 + Turbopack, http://localhost:3000
 npm run build      # production build
 # CI runs audit+typecheck+test+build on every push (.github/workflows/ci.yml)
 npm run typecheck  # tsc --noEmit
-npm test           # 49 regression tests: audit engine, exporters, ROI, OCR baseline
+npm test           # 66 regression tests: audit engine, exporters, ROI, OCR baseline, extraction tolerance
 ```
 
 `npm test` compiles to `.test-build/` via `tests/tsconfig.json`, then runs
