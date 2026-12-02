@@ -11,12 +11,18 @@
  * Never call it from the audit path.
  */
 import { ERP_SKUS } from "@/data/mockErpDb";
-import type { ErpSku, ExtractedLineItem } from "@/types/invoice";
+import type {
+  ErpSku,
+  ExtractedLineItem,
+  I18nMessage,
+} from "@/types/invoice";
 
 export interface OcrBaselineResult {
   sku: ErpSku | null;
   /** Why it landed there — or why it silently landed nowhere. */
   noteAz: string;
+  /** The same note as a dictionary key, for the AZ/RU/EN comparison screen. */
+  noteI18n: I18nMessage;
   /** Baseline normalised quantity: OCR copies the printed number verbatim. */
   normalizedQty: number;
   normalizedUnitRaw: string;
@@ -42,6 +48,7 @@ export function naiveOcrMatch(
       return {
         sku,
         noteAz: `Kataloq sırasında ilk uyğun gələn: "${hit}" alt-sətri tapıldı. Bal hesablanmır, alternativ variantlar yoxlanılmır.`,
+        noteI18n: { key: "ocrFirstHit", params: { hit } },
         normalizedQty: line.rawQuantity,
         normalizedUnitRaw: line.rawUnit,
       };
@@ -52,6 +59,7 @@ export function naiveOcrMatch(
     sku: null,
     noteAz:
       "Heç bir alt-sətir uyğunluğu tapılmadı — şablon əsaslı OCR bu sətri ya boş buraxır, ya da operatorun əl ilə seçdiyi ilk nomenklaturaya yazır.",
+    noteI18n: { key: "ocrNoHit" },
     normalizedQty: line.rawQuantity,
     normalizedUnitRaw: line.rawUnit,
   };
@@ -70,12 +78,13 @@ export function naiveOcrMatch(
 export function naiveBlobConversion(
   line: Pick<ExtractedLineItem, "rawDescription" | "rawQuantity" | "rawUnit">,
   sku: ErpSku | null
-): { factor: number; qty: number; noteAz: string } {
+): { factor: number; qty: number; noteAz: string; noteI18n: I18nMessage } {
   if (!sku) {
     return {
       factor: 1,
       qty: line.rawQuantity,
       noteAz: "Nomenklatura tapılmadığı üçün çevrilmə aparılmır.",
+      noteI18n: { key: "ocrBlobNoSku" },
     };
   }
 
@@ -87,6 +96,10 @@ export function naiveBlobConversion(
         factor: rule.factorToBase,
         qty: line.rawQuantity * rule.factorToBase,
         noteAz: `"${hit}" açar sözü mətnin istənilən yerində tapıldı → ×${rule.factorToBase} tətbiq edildi (vahidin artıq baza vahidi olub-olmaması yoxlanılmır).`,
+        noteI18n: {
+          key: "ocrBlobHit",
+          params: { hit, factor: rule.factorToBase },
+        },
       };
     }
   }
@@ -95,5 +108,6 @@ export function naiveBlobConversion(
     factor: 1,
     qty: line.rawQuantity,
     noteAz: "Qablaşdırma açar sözü tapılmadı — miqdar olduğu kimi götürülür.",
+    noteI18n: { key: "ocrBlobNoKeyword" },
   };
 }

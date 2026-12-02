@@ -11,6 +11,8 @@ import {
   PencilRuler,
 } from "lucide-react";
 import type { AppTab } from "@/types/invoice";
+import { AUDIT_ENGINE_VERSION } from "@/lib/erpExporters";
+import { useI18n } from "@/lib/i18n/I18nProvider";
 
 interface SidebarProps {
   activeTab: AppTab;
@@ -27,41 +29,50 @@ export interface NavItem {
   badge?: string;
 }
 
-export const NAV_ITEMS: NavItem[] = [
-  {
-    id: "audit",
-    label: "Faktura emalı",
-    subtitle: "3-tərəfli audit və üzləşdirmə",
-    icon: FileSearch,
-  },
-  {
-    id: "compose",
-    label: "Sənəd qurucusu",
-    subtitle: "Səhvin qarşısını əvvəldən al",
-    icon: PencilRuler,
-    badge: "Yeni",
-  },
-  {
-    id: "analytics",
-    label: "CFO analitika",
-    subtitle: "ROI, qənaət və STP göstəriciləri",
-    icon: BarChart3,
-  },
-  {
-    id: "proof",
-    label: "Niyə OCR deyil?",
-    subtitle: "İki alqoritm, bir sətir, canlı",
-    icon: Microscope,
-    badge: "Sübut",
-  },
-  {
-    id: "erp",
-    label: "ERP baza",
-    subtitle: "Sifarişlər, anbar aktları, kataloq",
-    icon: Database,
-    badge: "16 SKU",
-  },
-];
+/**
+ * One source for both renderings of the module list: this rail, and the
+ * scrollable strip `page.tsx` shows below `lg`. It is a hook rather than a
+ * constant because the labels now come from the active dictionary — a constant
+ * evaluated at module load would freeze them in whichever language was first.
+ */
+export function useNavItems(): NavItem[] {
+  const { d } = useI18n();
+  return [
+    {
+      id: "audit",
+      label: d.nav.auditLabel,
+      subtitle: d.nav.auditSubtitle,
+      icon: FileSearch,
+    },
+    {
+      id: "compose",
+      label: d.nav.composeLabel,
+      subtitle: d.nav.composeSubtitle,
+      icon: PencilRuler,
+      badge: d.nav.badgeNew,
+    },
+    {
+      id: "analytics",
+      label: d.nav.analyticsLabel,
+      subtitle: d.nav.analyticsSubtitle,
+      icon: BarChart3,
+    },
+    {
+      id: "proof",
+      label: d.nav.proofLabel,
+      subtitle: d.nav.proofSubtitle,
+      icon: Microscope,
+      badge: d.nav.badgeProof,
+    },
+    {
+      id: "erp",
+      label: d.nav.erpLabel,
+      subtitle: d.nav.erpSubtitle,
+      icon: Database,
+      badge: d.nav.badgeSku,
+    },
+  ];
+}
 
 export default function Sidebar({
   activeTab,
@@ -69,7 +80,8 @@ export default function Sidebar({
   blockedLeakageTotalAzn,
   auditedCount,
 }: SidebarProps) {
-  const navItems = NAV_ITEMS;
+  const { d, t, intlTag } = useI18n();
+  const navItems = useNavItems();
 
   const shieldLit = blockedLeakageTotalAzn > 0;
 
@@ -91,7 +103,7 @@ export default function Sidebar({
                 </span>
               </div>
               <p className="text-[0.6875rem] text-slate-400 mt-1.5 leading-none">
-                Avtonom satınalma auditi
+                {d.sidebar.tagline}
               </p>
             </div>
           </div>
@@ -102,7 +114,7 @@ export default function Sidebar({
           <div className="rounded border border-white/[0.07] bg-navy-800/70 px-3.5 py-3">
             <div className="flex items-center gap-2 text-[0.6875rem] text-slate-400">
               <Factory className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-              Aktiv müəssisə
+              {d.sidebar.activePlant}
             </div>
             <p className="text-[0.8125rem] font-semibold text-white mt-1.5 leading-snug">
               AzərSənaye İstehsalat MMC
@@ -182,7 +194,7 @@ export default function Sidebar({
         <div className="rounded border border-white/[0.07] bg-navy-950/60 px-3.5 py-3 shadow-seated">
           <div className="flex items-center justify-between">
             <span className="text-[0.6875rem] text-slate-400">
-              Bloklanan vəsait
+              {d.sidebar.blockedFunds}
             </span>
             <span className="flex items-center gap-1.5 font-mono text-[0.625rem] text-slate-400">
               <span
@@ -192,7 +204,7 @@ export default function Sidebar({
                     : "bg-slate-600"
                 }`}
               />
-              {auditedCount} sənəd
+              {t(d.sidebar.docsCount, { count: auditedCount })}
             </span>
           </div>
 
@@ -200,7 +212,7 @@ export default function Sidebar({
             key={blockedLeakageTotalAzn}
             className="mt-1.5 font-mono text-[1.5rem] font-semibold leading-none text-white animate-readout"
           >
-            {blockedLeakageTotalAzn.toLocaleString("en-US", {
+            {blockedLeakageTotalAzn.toLocaleString(intlTag, {
               minimumFractionDigits: 2,
               maximumFractionDigits: 2,
             })}
@@ -210,18 +222,22 @@ export default function Sidebar({
           </div>
 
           <p className="text-[0.6875rem] text-slate-500 mt-2 leading-relaxed">
-            {shieldLit
-              ? "Qiymət şişirtməsi, anbar kəsiri və dublikatlar ödənişdən çıxarıldı."
-              : "Hələ sızma tutulmayıb. Faktura emalı bölməsindən audit başladın."}
+            {shieldLit ? d.sidebar.activeHint : d.sidebar.idleHint}
           </p>
         </div>
 
         <div className="mt-2.5 flex items-center justify-between px-1 text-[0.625rem] text-slate-500 font-mono">
           <span className="flex items-center gap-1.5">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse-lamp" />
-            Riyazi qalxan aktiv
+            {d.sidebar.shieldOn}
           </span>
-          <span>mühərrik 1.1.0</span>
+          {/* Read from the exporter's constant so the chassis cannot claim a
+              ruleset version the audit trail does not carry. */}
+          <span>
+            {t(d.sidebar.engine, {
+              version: AUDIT_ENGINE_VERSION.split("/")[1] ?? "",
+            })}
+          </span>
         </div>
       </div>
     </aside>

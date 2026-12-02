@@ -126,6 +126,21 @@ export type AnomalyType =
   | "OFF_CONTRACT_ITEM"
   | "INVALID_QUANTITY";
 
+/**
+ * A language-neutral handle on a sentence the engine produced.
+ *
+ * `key` names an entry under the `engine` namespace of the UI dictionary;
+ * `params` fills its `{placeholder}` slots. The engine keeps emitting its
+ * Azerbaijani `title`/`description` alongside this, because the CommerceML
+ * export, the audit trail and the regression tests all read those — this field
+ * is purely so the screen can be shown in another language, never a second
+ * source of truth for what the audit decided.
+ */
+export interface I18nMessage {
+  key: string;
+  params?: Record<string, string | number>;
+}
+
 export interface AuditAnomaly {
   id: string;
   type: AnomalyType;
@@ -138,6 +153,7 @@ export interface AuditAnomaly {
   referenceDoc?: string;
   expectedValue?: string;
   actualValue?: string;
+  i18n?: { title: I18nMessage; description: I18nMessage };
 }
 
 export interface AuditedLineItem extends ExtractedLineItem {
@@ -154,9 +170,12 @@ export interface AuditedLineItem extends ExtractedLineItem {
   qtyShortageAzn: number;
   lineStatus: TrafficLightStatus;
   statusNote: string;
+  /** The same notes as dictionary keys, joined with " • " for display. */
+  statusNoteI18n?: I18nMessage[];
   /** Why the matcher chose this SKU (0-100 confidence + human-readable reason). */
   skuMatchScore: number | null;
   skuMatchNote: string | null;
+  skuMatchNoteI18n?: I18nMessage[] | null;
 }
 
 export interface AgentReasoningStep {
@@ -167,6 +186,7 @@ export interface AgentReasoningStep {
   detail: string;
   status: "success" | "warning" | "error";
   durationMs: number;
+  i18n?: { title: I18nMessage; detail: I18nMessage };
 }
 
 export interface AuditResult {
@@ -175,6 +195,8 @@ export interface AuditResult {
   status: TrafficLightStatus;
   statusLabelAz: string;
   statusSubtitleAz: string;
+  /** Same verdict, as dictionary keys, so the banner can be shown in RU/EN. */
+  statusI18n?: { label: I18nMessage; subtitle: I18nMessage };
   invoice: ExtractedInvoice;
   auditedLines: AuditedLineItem[];
   mathSummary: {

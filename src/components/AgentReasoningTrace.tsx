@@ -3,20 +3,13 @@
 import React from "react";
 import { Check, AlertTriangle, X } from "lucide-react";
 import type { AgentReasoningStep } from "@/types/invoice";
+import { useI18n } from "@/lib/i18n/I18nProvider";
 
 interface AgentReasoningTraceProps {
   steps: AgentReasoningStep[];
   activeStepIndex: number;
   isRunning: boolean;
 }
-
-const PHASES = [
-  { label: "Oxunuş", detail: "Sənəd multimodal olaraq oxunur" },
-  { label: "SKU və vahid", detail: "AZ/RU/EN adlar kataloqa bağlanır" },
-  { label: "Riyazi qalxan", detail: "Bütün məbləğlər yenidən hesablanır" },
-  { label: "3-tərəfli üzləşdirmə", detail: "Sifariş və anbar aktı tutuşdurulur" },
-  { label: "Qərar", detail: "Ödəniş təsdiqlənir və ya bloklanır" },
-];
 
 type LampState = "idle" | "live" | "ok" | "warn" | "fail";
 
@@ -40,6 +33,19 @@ export default function AgentReasoningTrace({
   activeStepIndex,
   isRunning,
 }: AgentReasoningTraceProps) {
+  const { d, t, e } = useI18n();
+
+  // The five phases the engine always reports, in order. Held here rather than
+  // read off `steps` so the rail is fully drawn while the pipeline is still
+  // running and no step objects exist yet.
+  const PHASES = [
+    { label: d.trace.phaseRead, detail: d.trace.phaseReadDetail },
+    { label: d.trace.phaseSku, detail: d.trace.phaseSkuDetail },
+    { label: d.trace.phaseMath, detail: d.trace.phaseMathDetail },
+    { label: d.trace.phaseMatch, detail: d.trace.phaseMatchDetail },
+    { label: d.trace.phaseDecision, detail: d.trace.phaseDecisionDetail },
+  ];
+
   if (!isRunning && steps.length === 0) return null;
 
   const completed = isRunning ? activeStepIndex : PHASES.length;
@@ -58,12 +64,12 @@ export default function AgentReasoningTrace({
 
   return (
     <section
-      aria-label="Audit mərhələləri"
+      aria-label={d.trace.title}
       aria-busy={isRunning}
       className="rounded-2xl bg-navy-900 chassis-grid border border-black/40 overflow-hidden shadow-lg"
     >
       {/* Status line across the top of the panel */}
-      <div className="flex items-center justify-between gap-4 px-5 py-3.5 border-b border-white/[0.07]">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3.5 border-b border-white/[0.07]">
         <div className="flex items-center gap-2.5 min-w-0">
           <span
             className={`w-2 h-2 rounded-full shrink-0 ${
@@ -73,16 +79,20 @@ export default function AgentReasoningTrace({
             }`}
           />
           <h2 className="text-[0.875rem] font-medium text-white truncate">
-            {isRunning
-              ? "Audit konveyeri işləyir"
-              : "Audit konveyeri tamamlandı"}
+            {isRunning ? d.trace.running : d.trace.done}
           </h2>
         </div>
 
         <span className="font-mono text-[0.6875rem] text-slate-400 shrink-0">
           {isRunning
-            ? `${Math.min(activeStepIndex + 1, PHASES.length)} / ${PHASES.length} mərhələ`
-            : `${totalSeconds.toFixed(2)} san · ${PHASES.length} mərhələ`}
+            ? t(d.trace.progress, {
+                current: Math.min(activeStepIndex + 1, PHASES.length),
+                total: PHASES.length,
+              })
+            : t(d.trace.elapsed, {
+                seconds: totalSeconds.toFixed(2),
+                total: PHASES.length,
+              })}
         </span>
       </div>
 
@@ -136,7 +146,7 @@ export default function AgentReasoningTrace({
 
                 <span className="min-w-0">
                   <span className="block text-[0.8125rem] font-medium text-white leading-tight truncate">
-                    {step?.title ?? phase.label}
+                    {step ? e(step.i18n?.title, step.title) : phase.label}
                   </span>
                   {settled && step && (
                     <span className="block font-mono text-[0.625rem] text-slate-500 mt-0.5">
@@ -147,7 +157,9 @@ export default function AgentReasoningTrace({
               </div>
 
               <p className="text-[0.6875rem] text-slate-400 mt-2.5 leading-relaxed">
-                {settled && step ? step.detail : phase.detail}
+                {settled && step
+                  ? e(step.i18n?.detail, step.detail)
+                  : phase.detail}
               </p>
             </li>
           );

@@ -3,7 +3,7 @@
 [![CI](https://github.com/nihadaliyev-dev/FakturaGuardAI/actions/workflows/ci.yml/badge.svg)](https://github.com/nihadaliyev-dev/FakturaGuardAI/actions/workflows/ci.yml)
 [![Next.js 16](https://img.shields.io/badge/Next.js-16.4-black?logo=next.js)](https://nextjs.org)
 [![TypeScript strict](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
-[![Testlər](https://img.shields.io/badge/regres-66%20test-success)](./tests/auditEngine.test.ts)
+[![Testlər](https://img.shields.io/badge/regres-75%20test-success)](./tests/auditEngine.test.ts)
 
 > **Industry 4.0 Hackathon 2026 (Bakı, Azərbaycan)** üçün hazırlanmış sənaye səviyyəli **Multimodal AI + Deterministik Riyazi Qalxan + 3-Tərəfli Üzləşdirmə (PO / Anbar / Faktura)** platforması.
 
@@ -51,7 +51,14 @@
 - **"Niyə OCR deyil?" Sübut Ekranı:** Klassik OCR/şablon alqoritmi ilə deterministik
   mühərrik eyni faktura sətri üzərində **canlı, brauzerdə, yan-yana** işləyir. Sol sütundakı
   alqoritm bu layihənin əvvəlki versiyasında real işləyən və sonradan düzəldilən koddur.
-- **Regres Test Örtüyü:** `npm test` — **49 deterministik test** (demo rəqəmləri, semantik SKU
+- **Üçdilli İnterfeys (AZ / RU / EN):** Bütün interfeys və audit mühərrikinin verdiyi hər
+  cümlə — anomaliya izahları, mühakimə addımları, sətir qeydləri, SKU uyğunluq səbəbləri —
+  idarə panelindəki açarla dərhal dilini dəyişir. Zavodun mühasibi rusca, münsiflər isə
+  ingiliscə eyni auditə baxır. **Eksport sənədi və audit jurnalı həmişə Azərbaycan
+  dilində qalır**: bir sənədin yazılı əsaslandırması baxanın seçdiyi dildən asılı ola bilməz.
+- **Telefonda da işləyir:** 390 px enində, hər üç dildə, beş modulun hamısında üfüqi
+  sürüşmə yoxdur; geniş cədvəllər öz konteynerində sürüşür, sıxılmır.
+- **Regres Test Örtüyü:** `npm test` — **75 deterministik test** (demo rəqəmləri, semantik SKU
   uyğunlaşdırma, vahid çevrilməsi, ƏDV hesabı, valyuta çevrilməsi, triaj bütövlüyü, audit
   jurnalı, ROI modeli və OCR müqayisəsi).
 - **İşıqfor Qərar Sistemi və Avtonom Hərəkət:**
@@ -75,7 +82,7 @@ cp .env.example .env.local
 # 3. İnkişaf serverini başladın
 npm run dev
 
-# 4. Regres testlərini işə salın (66 test)
+# 4. Regres testlərini işə salın (75 test)
 npm test
 ```
 

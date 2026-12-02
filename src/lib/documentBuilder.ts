@@ -27,6 +27,7 @@ import type {
   ExtractedInvoice,
   ExtractedLineItem,
   TrafficLightStatus,
+  I18nMessage,
 } from "@/types/invoice";
 
 function round2(v: number): number {
@@ -63,11 +64,17 @@ export interface DraftGuard {
   severity: GuardSeverity;
   code: string;
   messageAz: string;
+  /**
+   * The same guard as a dictionary key, so the composer reads in the viewer's
+   * language. `messageAz` stays the source of truth for anything written down.
+   */
+  messageI18n?: I18nMessage;
   /** A one-click correction. Present only when the right value is unambiguous. */
   fix?: {
     field: "unitPrice" | "rawQuantity";
     value: number;
     labelAz: string;
+    labelKey?: string;
   };
 }
 
@@ -152,7 +159,12 @@ export function autoResolveDescription(
   description: string,
   rawUnit: string,
   rawQuantity: number
-): { skuCode: string; score: number; reasonAz: string } | null {
+): {
+  skuCode: string;
+  score: number;
+  reasonAz: string;
+  reasonI18n: I18nMessage[];
+} | null {
   const probe: ExtractedLineItem = {
     lineNumber: 1,
     rawDescription: description,
@@ -169,7 +181,12 @@ export function autoResolveDescription(
   };
   const m = matchSku(probe);
   if (!m) return null;
-  return { skuCode: m.sku.skuCode, score: m.score, reasonAz: m.matchedOn };
+  return {
+    skuCode: m.sku.skuCode,
+    score: m.score,
+    reasonAz: m.matchedOn,
+    reasonI18n: m.matchedOnI18n,
+  };
 }
 
 function findActivePoLine(poNumber: string, skuCode: string) {
@@ -265,6 +282,7 @@ export function evaluateDraft(
         code: "SKU_UNRESOLVED",
         messageAz:
           "Kataloqdan mal seçilməyib — sənəd bu sətirlə yaradıla bilməz.",
+        messageI18n: { key: "SKU_UNRESOLVED" },
       });
     }
 
@@ -278,6 +296,15 @@ export function evaluateDraft(
         messageAz:
           conversionNote ??
           `${line.rawQuantity} ${line.rawUnit} × ${conversionFactor} = ${normalizedQty} ${normalizedUnit}`,
+        messageI18n: {
+          key: "UNIT_CONVERTED",
+          params: {
+            raw: `${line.rawQuantity} ${line.rawUnit}`,
+            normalized: normalizedQty,
+            unit: normalizedUnit,
+            rule: conversionNote ?? `×${conversionFactor}`,
+          },
+        },
       });
     }
 
@@ -287,6 +314,7 @@ export function evaluateDraft(
         severity: "BLOCK",
         code: "QTY_INVALID",
         messageAz: "Miqdar sıfırdan böyük olmalıdır.",
+        messageI18n: { key: "QTY_INVALID" },
       });
     }
 
@@ -311,6 +339,14 @@ export function evaluateDraft(
             field: "unitPrice",
             value: round2(poLine.contractedUnitPrice / conversionFactor),
             labelAz: "Müqavilə qiymətini tətbiq et",
+            labelKey: "fixApplyContractPrice",
+          },
+          messageI18n: {
+            key: "PRICE_ABOVE_CONTRACT",
+            params: {
+              actual: `${effectiveBaseUnitPrice.toFixed(2)} ${draft.currency}/${normalizedUnit}`,
+              expected: `${poLine.contractedUnitPrice.toFixed(2)} ${draft.currency}/${normalizedUnit}`,
+            },
           },
         });
       }
@@ -325,6 +361,14 @@ export function evaluateDraft(
             field: "rawQuantity",
             value: round2(poLine.orderedQty / conversionFactor),
             labelAz: "Sifariş miqdarına endir",
+            labelKey: "fixLowerToPo",
+          },
+          messageI18n: {
+            key: "QTY_ABOVE_PO",
+            params: {
+              actual: `${normalizedQty} ${normalizedUnit}`,
+              expected: `${poLine.orderedQty} ${normalizedUnit}`,
+            },
           },
         });
       }
@@ -334,6 +378,7 @@ export function evaluateDraft(
         severity: "WARN",
         code: "OFF_CONTRACT",
         messageAz: `${line.skuCode} ${draft.poNumber} sifarişində yoxdur — müqavilə qiyməti ilə yoxlanıla bilmir, Satınalma şöbəsinin təsdiqi lazımdır.`,
+        messageI18n: { key: "OFF_CONTRACT" },
       });
 
       // No contract to check against, so the catalogue list price is the only
@@ -349,6 +394,13 @@ export function evaluateDraft(
           messageAz: `Kataloq qiymətindən 15%-dən çox yüksək: ${effectiveBaseUnitPrice.toFixed(
             2
           )} ↔ ${catalogItem.standardPriceAzn.toFixed(2)} AZN/${normalizedUnit}.`,
+          messageI18n: {
+            key: "PRICE_ABOVE_CATALOG",
+            params: {
+              actual: `${effectiveBaseUnitPrice.toFixed(2)} AZN/${normalizedUnit}`,
+              expected: `${catalogItem.standardPriceAzn.toFixed(2)} AZN/${normalizedUnit}`,
+            },
+          },
         });
       }
     }
@@ -360,10 +412,18 @@ export function evaluateDraft(
         severity: "WARN",
         code: "QTY_ABOVE_GRN",
         messageAz: `Anbar qəbulundan çox: ${normalizedQty} ${normalizedUnit} ↔ qəbul edilən ${grnReceivedQty} ${normalizedUnit}.`,
+        messageI18n: {
+          key: "QTY_ABOVE_GRN",
+          params: {
+            actual: `${normalizedQty} ${normalizedUnit}`,
+            expected: `${grnReceivedQty} ${normalizedUnit}`,
+          },
+        },
         fix: {
           field: "rawQuantity",
           value: round2(grnReceivedQty / conversionFactor),
           labelAz: "Anbar miqdarına uyğunlaşdır",
+          labelKey: "fixLowerToGrn",
         },
       });
     }
@@ -391,6 +451,7 @@ export function evaluateDraft(
       severity: "BLOCK",
       code: "EMPTY_DOCUMENT",
       messageAz: "Sənəddə heç bir sətir yoxdur.",
+      messageI18n: { key: "EMPTY_DOCUMENT" },
     });
   }
 

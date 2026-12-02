@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Sans, IBM_Plex_Mono } from "next/font/google";
+import { I18nProvider } from "@/lib/i18n/I18nProvider";
 import "./globals.css";
 
 /**
@@ -39,9 +40,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
+    // `lang` is the SSR default; I18nProvider updates it once the viewer's
+    // stored choice is known, so screen readers and `:lang()` rules follow the
+    // language actually on screen.
     <html lang="az" className={`${plexSans.variable} ${plexMono.variable}`}>
       <body className="min-h-screen bg-slate-50 font-sans text-slate-900 antialiased">
-        {children}
+        <I18nProvider>{children}</I18nProvider>
       </body>
     </html>
   );

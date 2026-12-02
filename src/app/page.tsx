@@ -9,7 +9,8 @@ import {
   CheckCircle2,
   ShieldAlert,
 } from "lucide-react";
-import Sidebar, { NAV_ITEMS } from "@/components/Sidebar";
+import Sidebar, { useNavItems } from "@/components/Sidebar";
+import LanguageSwitcher from "@/components/LanguageSwitcher";
 import UploadZone from "@/components/UploadZone";
 import AgentReasoningTrace from "@/components/AgentReasoningTrace";
 import SplitScreenReviewer from "@/components/SplitScreenReviewer";
@@ -31,6 +32,17 @@ import type {
   ProcessedHistoryEntry,
   ProcessingMode,
 } from "@/types/invoice";
+import { useI18n } from "@/lib/i18n/I18nProvider";
+
+/**
+ * Held structurally rather than as a formatted sentence, so switching language
+ * re-renders the warning in the new language instead of leaving the viewer with
+ * a stale Azerbaijani string under an English UI.
+ */
+type SubstitutionNotice = {
+  kind: "liveFailed" | "demoCache";
+  invoiceNumber: string;
+};
 
 interface ApiStatus {
   configured: boolean;
@@ -41,6 +53,8 @@ interface ApiStatus {
 }
 
 export default function HomePage() {
+  const { d, t, intlTag } = useI18n();
+  const navItems = useNavItems();
   const [activeTab, setActiveTab] = useState<AppTab>("audit");
   const [mode, setMode] = useState<ProcessingMode>("demo");
   const [apiStatus, setApiStatus] = useState<ApiStatus>({
@@ -48,7 +62,7 @@ export default function HomePage() {
     hasGemini: false,
     hasOpenAi: false,
     activeProvider: "demo-fallback",
-    modelName: "Deterministik Demo Mühərriki",
+    modelName: "",
   });
 
   // Audit Workspace State
@@ -64,9 +78,8 @@ export default function HomePage() {
   // Set when the returned audit does NOT describe the file the user uploaded —
   // either the API route's catch-all fired, or the demo cache substituted a
   // sample. Presenting substituted data as a real extraction would be a lie.
-  const [substitutionNotice, setSubstitutionNotice] = useState<string | null>(
-    null
-  );
+  const [substitutionNotice, setSubstitutionNotice] =
+    useState<SubstitutionNotice | null>(null);
 
   // Modals
   const [isDisputeOpen, setIsDisputeOpen] = useState(false);
@@ -103,7 +116,7 @@ export default function HomePage() {
       invoiceNumber: result.invoice.invoiceNumber,
       supplierName: result.invoice.supplierName,
       poNumber: result.invoice.poNumber,
-      processedAt: new Date().toLocaleTimeString("az-AZ", {
+      processedAt: new Date().toLocaleTimeString(intlTag, {
         hour: "2-digit",
         minute: "2-digit",
         second: "2-digit",
@@ -176,11 +189,10 @@ export default function HomePage() {
           "Demo"
         );
         if (wasUpload && (data.fallbackUsed || usedDemoCache)) {
-          setSubstitutionNotice(
-            data.fallbackUsed
-              ? `Canlı AI oxunuşu alınmadı — ekranda ${result.invoice.invoiceNumber} nümunə fakturasının nəticəsi göstərilir, yüklədiyiniz sənədin deyil.`
-              : `Demo keşi işə düşdü — ekranda ${result.invoice.invoiceNumber} nümunə fakturası göstərilir. Yüklədiyiniz sənədi oxumaq üçün "Canlı AI API" rejimini seçin.`
-          );
+          setSubstitutionNotice({
+            kind: data.fallbackUsed ? "liveFailed" : "demoCache",
+            invoiceNumber: result.invoice.invoiceNumber,
+          });
         } else {
           setSubstitutionNotice(null);
         }
@@ -262,17 +274,19 @@ export default function HomePage() {
               <h1 className="text-[0.875rem] font-medium text-white truncate">
                 AzərSənaye İstehsalat MMC
               </h1>
-              <p className="font-mono text-[0.625rem] text-slate-500 mt-0.5">
-                1C:Mühasibatlıq 8.3 · SAP S/4HANA · Logo Tiger
+              <p className="font-mono text-[0.625rem] text-slate-500 mt-0.5 truncate">
+                {d.header.companySystems}
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
             {/* Which engine reads the document */}
+            <LanguageSwitcher />
+
             <div
               role="group"
-              aria-label="Emal rejimi"
+              aria-label={d.header.modeGroup}
               className="flex items-center gap-0.5 p-0.5 rounded bg-black/30 border border-white/[0.07]"
             >
               <button
@@ -286,7 +300,7 @@ export default function HomePage() {
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                Canlı AI
+                {d.header.liveAi}
               </button>
               <button
                 type="button"
@@ -299,7 +313,7 @@ export default function HomePage() {
                 }`}
               >
                 <Zap className="w-3.5 h-3.5" />
-                Demo
+                {d.header.demo}
               </button>
             </div>
 
@@ -309,23 +323,21 @@ export default function HomePage() {
                 <>
                   <span className="w-1.5 h-1.5 rounded-full bg-blue-400 shadow-[0_0_6px_rgba(46,153,173,0.9)]" />
                   <Wifi className="w-3.5 h-3.5 text-slate-500" />
-                  <span className="text-slate-300">{apiStatus.modelName}</span>
+                  <span className="text-slate-300">
+                    {apiStatus.modelName || d.header.demoEngineName}
+                  </span>
                 </>
               ) : mode === "live" && !apiStatus.configured ? (
                 <>
                   <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shadow-[0_0_6px_rgba(220,140,28,0.9)]" />
                   <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
-                  <span className="text-amber-200">
-                    API açarı yoxdur — demo mühərriki işləyəcək
-                  </span>
+                  <span className="text-amber-200">{d.header.noApiKey}</span>
                 </>
               ) : (
                 <>
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(58,154,105,0.9)]" />
                   <CheckCircle2 className="w-3.5 h-3.5 text-slate-500" />
-                  <span className="text-slate-300">
-                    Deterministik demo mühərriki
-                  </span>
+                  <span className="text-slate-300">{d.header.demoEngine}</span>
                 </>
               )}
             </div>
@@ -335,11 +347,11 @@ export default function HomePage() {
         {/* Below lg the chassis rail does not fit, so the modules move into a
             scrollable strip that stays part of the same housing. */}
           <nav
-            aria-label="Modullar"
+            aria-label={d.nav.modules}
             className="lg:hidden bg-navy-900 border-b border-black/40 overflow-x-auto"
           >
           <div className="flex items-stretch min-w-max">
-            {NAV_ITEMS.map((item) => {
+            {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
               return (
@@ -393,10 +405,15 @@ export default function HomePage() {
                   <ShieldAlert className="w-6 h-6 text-amber-600 shrink-0 mt-0.5" />
                   <div>
                     <h4 className="text-sm font-semibold text-amber-950">
-                      Diqqət: Bu nəticə yüklədiyiniz sənədə aid DEYİL
+                      {d.substitution.title}
                     </h4>
                     <p className="text-xs text-amber-900 mt-1 leading-relaxed">
-                      {substitutionNotice}
+                      {t(
+                        substitutionNotice.kind === "liveFailed"
+                          ? d.substitution.liveFailed
+                          : d.substitution.demoCache,
+                        { invoice: substitutionNotice.invoiceNumber }
+                      )}
                     </p>
                   </div>
                 </div>

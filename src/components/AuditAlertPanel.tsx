@@ -9,6 +9,7 @@ import {
   ArrowUpRight,
 } from "lucide-react";
 import type { AuditAnomaly } from "@/types/invoice";
+import { useI18n } from "@/lib/i18n/I18nProvider";
 
 interface AuditAlertPanelProps {
   anomalies: AuditAnomaly[];
@@ -19,6 +20,8 @@ export default function AuditAlertPanel({
   anomalies,
   onSelectLine,
 }: AuditAlertPanelProps) {
+  const { d, t, e, intlTag } = useI18n();
+
   if (anomalies.length === 0) {
     return (
       <div className="rounded-xl bg-emerald-50 border-2 border-emerald-200 p-4 flex items-center gap-3.5">
@@ -27,11 +30,10 @@ export default function AuditAlertPanel({
         </div>
         <div>
           <h4 className="text-base font-semibold text-emerald-950">
-            Heç bir qiymət, miqdar və ya riyazi kənarlaşma aşkarlanmadı!
+            {d.alerts.allClear}
           </h4>
           <p className="text-sm text-emerald-800 mt-0.5">
-            Bütün sətirlər Satınalma Sifarişi (PO), Anbar Qəbul Aktı (GRN) və
-            18% ƏDV qaydaları ilə 100% üst-üstə düşür.
+            {d.alerts.allClearDetail}
           </p>
         </div>
       </div>
@@ -40,13 +42,13 @@ export default function AuditAlertPanel({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
+      {/* Wraps on a phone: the hint is long in every language and must not
+          squeeze the heading into a one-word-per-line column. */}
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h4 className="text-[0.8125rem] font-semibold text-slate-700">
-          Aşkar Edilmiş Uyğunsuzluqlar ({anomalies.length})
+          {t(d.alerts.foundIssues, { count: anomalies.length })}
         </h4>
-        <span className="text-xs text-slate-500">
-          Sətir üzərinə klikləyərək sənəddə yerini görün
-        </span>
+        <span className="text-xs text-slate-500">{d.alerts.clickHint}</span>
       </div>
 
       <div className="grid grid-cols-1 gap-3">
@@ -81,7 +83,7 @@ export default function AuditAlertPanel({
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-base font-semibold text-slate-900">
-                        {anomaly.title}
+                        {e(anomaly.i18n?.title, anomaly.title)}
                       </span>
                       {anomaly.referenceDoc && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-mono font-bold bg-white border border-slate-300 text-slate-800">
@@ -91,26 +93,26 @@ export default function AuditAlertPanel({
                       )}
                       {anomaly.lineNumber && (
                         <span className="inline-flex items-center gap-0.5 text-xs font-bold text-slate-600 underline decoration-dotted">
-                          Sətir #{anomaly.lineNumber}
+                          {t(d.alerts.lineRef, { line: anomaly.lineNumber })}
                           <ArrowUpRight className="w-3.5 h-3.5" />
                         </span>
                       )}
                     </div>
 
                     <p className="text-sm text-slate-800 mt-1 leading-relaxed">
-                      {anomaly.description}
+                      {e(anomaly.i18n?.description, anomaly.description)}
                     </p>
 
                     {(anomaly.expectedValue || anomaly.actualValue) && (
                       <div className="mt-2.5 flex flex-wrap items-center gap-3 text-xs font-mono">
                         {anomaly.expectedValue && (
                           <span className="px-2.5 py-1 rounded bg-emerald-100 text-emerald-900 font-bold border border-emerald-300">
-                            Təsdiqlənmiş (Norma): {anomaly.expectedValue}
+                            {d.alerts.expectedLabel}: {anomaly.expectedValue}
                           </span>
                         )}
                         {anomaly.actualValue && (
                           <span className="px-2.5 py-1 rounded bg-rose-100 text-rose-900 font-bold border border-rose-300">
-                            Fakturada Yazılan: {anomaly.actualValue}
+                            {d.alerts.actualLabel}: {anomaly.actualValue}
                           </span>
                         )}
                       </div>
@@ -121,11 +123,11 @@ export default function AuditAlertPanel({
                 {anomaly.financialImpactAzn > 0 && (
                   <div className="text-right shrink-0 bg-white rounded-xl px-3.5 py-2 border border-rose-200 shadow-sm">
                     <div className="text-[0.6875rem] font-medium text-rose-600">
-                      Sızma Riski (ƏDV-siz)
+                      {d.alerts.riskLabel}
                     </div>
                     <div className="text-lg font-semibold font-mono text-rose-700">
                       +
-                      {anomaly.financialImpactAzn.toLocaleString("en-US", {
+                      {anomaly.financialImpactAzn.toLocaleString(intlTag, {
                         minimumFractionDigits: 2,
                         maximumFractionDigits: 2,
                       })}{" "}

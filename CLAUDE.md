@@ -25,7 +25,7 @@ npm run dev        # Next 16 + Turbopack, http://localhost:3000
 npm run build      # production build
 # CI runs audit+typecheck+test+build on every push (.github/workflows/ci.yml)
 npm run typecheck  # tsc --noEmit
-npm test           # 66 regression tests: audit engine, exporters, ROI, OCR baseline, extraction tolerance
+npm test           # 75 regression tests: audit engine, exporters, ROI, OCR baseline, extraction tolerance, i18n
 ```
 
 `npm test` compiles to `.test-build/` via `tests/tsconfig.json`, then runs
@@ -68,7 +68,10 @@ npm test           # 66 regression tests: audit engine, exporters, ROI, OCR base
    reason contradicts the UI (`AuditAlertPanel` renders a green "all clear" card
    when `anomalies.length === 0`). Covered by a test.
 5. **VAT is applied exactly once.** See below.
-6. All user-facing strings are **Azerbaijani**. Keep accounting terms: `ƏDV`,
+6. **No user-facing string is hard-coded in a component.** Every label and every
+   engine-produced sentence goes through `src/lib/i18n` (AZ default, RU, EN).
+   Azerbaijani stays the source of truth — the engine keeps emitting its own AZ
+   prose for exports and the audit trail. Keep the accounting terms in AZ: `ƏDV`,
    `VÖEN`, `Hesab-faktura`, `Satınalma Sifarişi (PO)`, `Anbar Qəbul Aktı (GRN)`.
 
 ## Two subtleties that caused real bugs
@@ -245,6 +248,53 @@ packaging trap 2,000 vs 200,000 ədəd; wrong-SKU `SKU-4115` (qayka) vs `SKU-409
 (bolt); OCR-noise `SKU-2041` vs no match; and one easy line where **both engines
 agree** — a comparison that never loses is not evidence, so do not remove it.
 
+### Three languages (`src/lib/i18n/`)
+
+Azerbaijani, Russian and English, because the plant's own accountants work in AZ
+and RU, and the judges' panel may not read either. The switch is in the
+instrument bar, deliberately the same shape as the Live AI / Demo switch.
+
+```
+src/lib/i18n/index.ts                 Locale, getDictionary, fmt, resolveEngineMessage
+src/lib/i18n/I18nProvider.tsx         { d, t, e, locale, setLocale, intlTag }
+src/lib/i18n/dictionaries/{az,ru,en}.ts
+```
+
+Four rules, each load-bearing:
+
+1. **`Dictionary = typeof az`, declared without `as const`.** The leaves widen to
+   `string`, so `ru.ts` and `en.ts` are type-checked against the Azerbaijani
+   dictionary: a missing or misspelled key is a build error, not a blank screen
+   in front of a judge. A test also asserts all three key sets are identical and
+   that no leaf is empty.
+2. **The engine does not speak a language — it emits keys.** `auditEngine.ts`,
+   `documentBuilder.ts` and `ocrBaseline.ts` keep producing their Azerbaijani
+   prose (`title` / `description` / `messageAz` / `noteAz`) *and*, alongside it,
+   an `I18nMessage { key, params }`. The UI renders `e(msg, azProse)`. Exports,
+   the CommerceML `<AuditJurnalı>` block and `buildAuditTrail()` still read the
+   AZ prose, so a posting's recorded reasoning never depends on what the viewer
+   happened to have selected. This was added **additively** — no existing field
+   changed shape.
+3. **A missing translation degrades to a correct sentence in the wrong language,
+   never to a blank line or a raw key.** That is what `resolveEngineMessage`'s
+   fallback is for, and a test covers it.
+4. **Data is not translated.** Supplier names, ERP nomenclature, SKU codes, VÖEN,
+   document numbers, `ruleLabel`, `inspectionNote` and `extractionEngine` are
+   records, not UI chrome; translating them would make the screen disagree with
+   the exported document. Only labels and engine-produced sentences translate.
+
+Three usages, one hook: `d.<ns>.<key>` for a plain label, `t(template, params)`
+for one with `{placeholder}`s, `e(message, azFallback)` for anything the engine
+produced. `useNavItems()` in `Sidebar.tsx` is a hook rather than a constant
+because a constant evaluated at module load would freeze the nav in whichever
+language was selected first.
+
+Responsiveness is checked the same way: the layout holds with no horizontal
+overflow at 390 px across all five modules × three languages (Russian runs
+20–30% longer than Azerbaijani, which is what forces the wrapping). Wide tables
+scroll inside their own `overflow-x-auto` container with a `min-w`, rather than
+crushing their columns.
+
 ## Design system — read before touching styles
 
 The visual concept is **"Nəzarət Postu"**: the product is a measuring instrument
@@ -369,6 +419,18 @@ returns the trap sample for any unrecognised upload. Filenames deliberately avoi
   corpus to measure them against yet. The defaults were chosen to produce a
   defensible ~3.5x return; an earlier "% of total spend" leakage model produced
   71x and would have cost the pitch its credibility.
+
+- Three strings reach the UI in Azerbaijani regardless of the selected language,
+  because they are *recorded on the document* and must match what was exported:
+  `extractionEngine` (shown as the "Mənbə / Источник / Source" value),
+  `conv.note` from `resolveConversion()` (it embeds `ruleLabel` from
+  `mockErpDb`), and the `steps` / `message` strings from `onecClient.ts`. The
+  labels around them do translate. Translating the values means translating the
+  catalogue and the audit trail with them — a bigger decision than it looks.
+
+- `catalogLabel` / `catalogWarning` come from `/api/catalog` as Azerbaijani
+  prose. Only the fallback label is localised; a live 1C catalogue still
+  announces itself in Azerbaijani.
 
 ## House rules
 

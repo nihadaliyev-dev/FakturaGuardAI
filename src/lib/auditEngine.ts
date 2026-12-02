@@ -16,6 +16,7 @@ import type {
   LeakageBreakdownAzn,
   TrafficLightStatus,
   UnitConversionRule,
+  I18nMessage,
 } from "@/types/invoice";
 
 function round2(val: number): number {
@@ -39,6 +40,8 @@ export interface SkuMatch {
   score: number;
   /** Azerbaijani explanation of WHY this SKU was chosen — shown to the accountant. */
   matchedOn: string;
+  /** The same reasons as dictionary keys, so the caption translates. */
+  matchedOnI18n: I18nMessage[];
 }
 
 /** A match this weak is not a match; the line goes to human review instead. */
@@ -102,6 +105,9 @@ export function matchSku(line: ExtractedLineItem): SkuMatch | null {
         sku: exact,
         score: 100,
         matchedOn: `SKU kodu birbaşa uyğunlaşdı (${exact.skuCode})`,
+        matchedOnI18n: [
+          { key: "matchExactCode", params: { sku: exact.skuCode } },
+        ],
       };
     }
   }
@@ -119,12 +125,14 @@ export function matchSku(line: ExtractedLineItem): SkuMatch | null {
     const foldedName = foldText(sku.erpName);
     const foldedAliases = sku.aliases.map(foldText);
     const reasons: string[] = [];
+    const reasonsI18n: I18nMessage[] = [];
     let score = 0;
 
     // Full ERP name present verbatim — the strongest textual signal.
     if (foldedName && desc.includes(foldedName)) {
       score += 60;
       reasons.push("ERP adı tam uyğun gəldi");
+      reasonsI18n.push({ key: "matchFullName" });
     }
 
     // Longest matching alias wins: a longer alias is a more specific claim.
@@ -137,6 +145,7 @@ export function matchSku(line: ExtractedLineItem): SkuMatch | null {
     if (bestAlias) {
       score += 30 + Math.min(bestAlias.length, 30);
       reasons.push(`çoxdilli sinonim: "${bestAlias}"`);
+      reasonsI18n.push({ key: "matchAlias", params: { alias: bestAlias } });
     }
 
     // Catalogue / part numbers.
@@ -147,6 +156,10 @@ export function matchSku(line: ExtractedLineItem): SkuMatch | null {
     if (sharedParts.length > 0) {
       score += sharedParts.reduce((acc, t) => acc + 6 + t.length * 2, 0);
       reasons.push(`kataloq nömrəsi: ${sharedParts.join(", ")}`);
+      reasonsI18n.push({
+        key: "matchPartNumber",
+        params: { parts: sharedParts.join(", ") },
+      });
     }
 
     // Generic word overlap is a weak tiebreaker only, hence the hard cap.
@@ -160,6 +173,8 @@ export function matchSku(line: ExtractedLineItem): SkuMatch | null {
         sku,
         score: Math.min(100, score),
         matchedOn: reasons.join(" • ") || "qismən söz uyğunluğu",
+        matchedOnI18n:
+          reasonsI18n.length > 0 ? reasonsI18n : [{ key: "matchPartialWords" }],
       };
     } else if (score > runnerUpScore) {
       runnerUpScore = score;
@@ -367,6 +382,9 @@ export function runDeterministicAudit(invoice: ExtractedInvoice): AuditResult {
     let qtyShortageAzn = 0;
     let lineStatus: TrafficLightStatus = "GREEN";
     const lineNotes: string[] = [];
+    // Structured twin of lineNotes, pushed at every site the prose is pushed,
+    // so the status column reads in the viewer's language.
+    const lineNotesI18n: I18nMessage[] = [];
 
     if (Math.abs(mathDiscrepancy) > 0.01) {
       lineStatus = "RED";
@@ -395,6 +413,20 @@ export function runDeterministicAudit(invoice: ExtractedInvoice): AuditResult {
         financialImpactAzn: impactAzn,
         expectedValue: `${calculatedLineTotal.toFixed(2)} ${invoice.currency}`,
         actualValue: `${rawLine.lineTotal.toFixed(2)} ${invoice.currency}`,
+        i18n: {
+          title: { key: "lineMathTitle", params: { line: rawLine.lineNumber } },
+          description: {
+            key: "lineMathDesc",
+            params: {
+              desc: rawLine.rawDescription,
+              qty: rawLine.rawQuantity,
+              price: rawLine.unitPrice.toFixed(2),
+              expected: calculatedLineTotal.toFixed(2),
+              actual: rawLine.lineTotal.toFixed(2),
+              currency: invoice.currency,
+            },
+          },
+        },
       });
     }
 
@@ -407,6 +439,10 @@ export function runDeterministicAudit(invoice: ExtractedInvoice): AuditResult {
         lineNotes.push(
           `PO Qiymət aşımı: +${formatAzn(priceOverchargeAzn)} AZN`
         );
+        lineNotesI18n.push({
+          key: "notePriceOvercharge",
+          params: { amount: formatAzn(priceOverchargeAzn) },
+        });
         anomalies.push({
           id: `po-price-${rawLine.lineNumber}`,
           type: "PRICE_OVERCHARGE",
@@ -425,6 +461,23 @@ export function runDeterministicAudit(invoice: ExtractedInvoice): AuditResult {
           referenceDoc: matchedPo?.poNumber,
           expectedValue: `${contractedUnitPriceAzn.toFixed(2)} AZN / ${conv.unit}`,
           actualValue: `${effectiveBaseUnitPriceAzn.toFixed(2)} AZN / ${conv.unit}`,
+          i18n: {
+            title: {
+              key: "priceOverchargeTitle",
+              params: { sku: sku?.skuCode ?? "" },
+            },
+            description: {
+              key: "priceOverchargeDesc",
+              params: {
+                po: matchedPo?.poNumber ?? "",
+                item: sku?.erpName ?? "",
+                expected: contractedUnitPriceAzn.toFixed(2),
+                actual: effectiveBaseUnitPriceAzn.toFixed(2),
+                unit: conv.unit,
+                qty: normalizedQty,
+              },
+            },
+          },
         });
       }
     }
@@ -444,6 +497,14 @@ export function runDeterministicAudit(invoice: ExtractedInvoice): AuditResult {
         lineNotes.push(
           `Anbar kəsiri: -${shortage} ${conv.unit} (${formatAzn(qtyShortageAzn)} AZN)`
         );
+        lineNotesI18n.push({
+          key: "noteShortage",
+          params: {
+            shortage,
+            unit: conv.unit,
+            amount: formatAzn(qtyShortageAzn),
+          },
+        });
         anomalies.push({
           id: `grn-qty-${rawLine.lineNumber}`,
           type: "QTY_SHORTAGE",
@@ -464,6 +525,24 @@ export function runDeterministicAudit(invoice: ExtractedInvoice): AuditResult {
           referenceDoc: matchedGrn?.grnNumber,
           expectedValue: `${grnLine.receivedQty.toLocaleString("en-US")} ${conv.unit}`,
           actualValue: `${normalizedQty.toLocaleString("en-US")} ${conv.unit}`,
+          i18n: {
+            title: {
+              key: "qtyShortageTitle",
+              params: { sku: sku?.skuCode ?? "" },
+            },
+            description: {
+              key: "qtyShortageDesc",
+              params: {
+                billed: normalizedQty.toLocaleString("en-US"),
+                unit: conv.unit,
+                rawQty: rawLine.rawQuantity,
+                rawUnit: rawLine.rawUnit,
+                grn: matchedGrn?.grnNumber ?? "",
+                received: grnLine.receivedQty.toLocaleString("en-US"),
+                shortage,
+              },
+            },
+          },
         });
       }
     }
@@ -475,6 +554,7 @@ export function runDeterministicAudit(invoice: ExtractedInvoice): AuditResult {
     if (sku && matchedPo && !poLine) {
       if (lineStatus !== "RED") lineStatus = "YELLOW";
       lineNotes.push("Müqavilədən kənar mal — satınalma təsdiqi tələb olunur");
+      lineNotesI18n.push({ key: "noteOffContract" });
       anomalies.push({
         id: `off-contract-${rawLine.lineNumber}`,
         type: "OFF_CONTRACT_ITEM",
@@ -489,6 +569,16 @@ export function runDeterministicAudit(invoice: ExtractedInvoice): AuditResult {
         referenceDoc: matchedPo.poNumber,
         expectedValue: `${matchedPo.poNumber} tərkibində olan mal`,
         actualValue: `${sku.skuCode} — müqavilədə yoxdur`,
+        i18n: {
+          title: { key: "offContractTitle", params: { sku: sku.skuCode } },
+          // Two keys rather than one with an optional clause: the GRN number is
+          // not always known, and a template left with an empty slot reads as a
+          // bug on screen.
+          description: {
+            key: grnLine ? "offContractDesc" : "offContractDescNoGrn",
+            params: { item: sku.erpName, po: matchedPo.poNumber },
+          },
+        },
       });
     }
 
@@ -497,6 +587,7 @@ export function runDeterministicAudit(invoice: ExtractedInvoice): AuditResult {
     if (rawLine.rawQuantity <= 0) {
       if (lineStatus !== "RED") lineStatus = "YELLOW";
       lineNotes.push("Miqdar sıfır və ya mənfidir — yoxlama tələb olunur");
+      lineNotesI18n.push({ key: "noteInvalidQty" });
       anomalies.push({
         id: `invalid-qty-${rawLine.lineNumber}`,
         type: "INVALID_QUANTITY",
@@ -506,6 +597,19 @@ export function runDeterministicAudit(invoice: ExtractedInvoice): AuditResult {
         title: `Yanlış Miqdar (Sətir #${rawLine.lineNumber})`,
         description: `"${rawLine.rawDescription}" sətrində miqdar ${rawLine.rawQuantity} olaraq göstərilib. Sıfır və ya mənfi miqdarlı sətir ERP-yə göndərilə bilməz.`,
         financialImpactAzn: 0,
+        i18n: {
+          title: {
+            key: "invalidQtyTitle",
+            params: { line: rawLine.lineNumber },
+          },
+          description: {
+            key: "invalidQtyDesc",
+            params: {
+              desc: rawLine.rawDescription,
+              qty: rawLine.rawQuantity,
+            },
+          },
+        },
       });
     }
 
@@ -514,6 +618,7 @@ export function runDeterministicAudit(invoice: ExtractedInvoice): AuditResult {
       if (!sku) {
         lineStatus = "YELLOW";
         lineNotes.push("ERP SKU tapılmadı — Mühasib təsdiqi tələb olunur");
+        lineNotesI18n.push({ key: "noteUnmappedSku" });
         anomalies.push({
           id: `unmapped-${rawLine.lineNumber}`,
           type: "UNMAPPED_SKU",
@@ -522,12 +627,26 @@ export function runDeterministicAudit(invoice: ExtractedInvoice): AuditResult {
           title: `Naməlum Məhsul Kodu (Sətir #${rawLine.lineNumber})`,
           description: `"${rawLine.rawDescription}" zavodun ERP SKU kataloqunda avtomatik tapılmadı. Cədvəldən uyğun SKU seçin.`,
           financialImpactAzn: 0,
+          i18n: {
+            title: {
+              key: "unmappedSkuTitle",
+              params: { line: rawLine.lineNumber },
+            },
+            description: {
+              key: "unmappedSkuDesc",
+              params: { desc: rawLine.rawDescription },
+            },
+          },
         });
       } else if (rawLine.confidenceScore < 95) {
         lineStatus = "YELLOW";
         lineNotes.push(
           `Aşağı AI əminliyi (${rawLine.confidenceScore}%) — Yoxlama tövsiyə olunur`
         );
+        lineNotesI18n.push({
+          key: "noteLowConfidence",
+          params: { confidence: rawLine.confidenceScore },
+        });
         anomalies.push({
           id: `conf-${rawLine.lineNumber}`,
           type: "LOW_CONFIDENCE",
@@ -537,9 +656,23 @@ export function runDeterministicAudit(invoice: ExtractedInvoice): AuditResult {
           title: `Aşağı Oxunuş Əminliyi (${rawLine.confidenceScore}%)`,
           description: `Sətir #${rawLine.lineNumber} ("${rawLine.rawDescription}") üzrə simvol əminliyi 95%-dən aşağıdır.`,
           financialImpactAzn: 0,
+          i18n: {
+            title: {
+              key: "lowConfidenceTitle",
+              params: { confidence: rawLine.confidenceScore },
+            },
+            description: {
+              key: "lowConfidenceDesc",
+              params: {
+                line: rawLine.lineNumber,
+                desc: rawLine.rawDescription,
+              },
+            },
+          },
         });
       } else {
         lineNotes.push("PO və Anbar ilə 100% uyğundur");
+        lineNotesI18n.push({ key: "noteFullMatch" });
       }
     }
 
@@ -563,8 +696,10 @@ export function runDeterministicAudit(invoice: ExtractedInvoice): AuditResult {
       qtyShortageAzn,
       lineStatus,
       statusNote: lineNotes.join(" • "),
+      statusNoteI18n: lineNotesI18n,
       skuMatchScore: skuMatch?.score ?? null,
       skuMatchNote: skuMatch?.matchedOn ?? null,
+      skuMatchNoteI18n: skuMatch?.matchedOnI18n ?? null,
     });
   }
 
@@ -599,6 +734,19 @@ export function runDeterministicAudit(invoice: ExtractedInvoice): AuditResult {
       financialImpactAzn: vatImpactAzn,
       expectedValue: `${calculatedVat.toFixed(2)} ${invoice.currency}`,
       actualValue: `${invoice.vatAmount.toFixed(2)} ${invoice.currency}`,
+      i18n: {
+        title: { key: "vatErrorTitle", params: { rate: vatRate } },
+        description: {
+          key: "vatErrorDesc",
+          params: {
+            subtotal: calculatedSubtotal.toFixed(2),
+            rate: vatRate,
+            expected: calculatedVat.toFixed(2),
+            actual: invoice.vatAmount.toFixed(2),
+            currency: invoice.currency,
+          },
+        },
+      },
     });
   } else if (Math.abs(grandTotalDiff) > 0.01) {
     const totalImpactAzn = round2(Math.max(0, grandTotalDiff) * cbarRate);
@@ -615,6 +763,17 @@ export function runDeterministicAudit(invoice: ExtractedInvoice): AuditResult {
       financialImpactAzn: totalImpactAzn,
       expectedValue: `${calculatedGrandTotal.toFixed(2)} ${invoice.currency}`,
       actualValue: `${invoice.grandTotal.toFixed(2)} ${invoice.currency}`,
+      i18n: {
+        title: { key: "grandTotalErrorTitle" },
+        description: {
+          key: "grandTotalErrorDesc",
+          params: {
+            expected: calculatedGrandTotal.toFixed(2),
+            actual: invoice.grandTotal.toFixed(2),
+            currency: invoice.currency,
+          },
+        },
+      },
     });
   } else if (Math.abs(subtotalDiff) > 0.01) {
     // Subtotal disagrees while VAT and grand total happen to be internally
@@ -635,6 +794,17 @@ export function runDeterministicAudit(invoice: ExtractedInvoice): AuditResult {
       financialImpactAzn: subtotalImpactAzn,
       expectedValue: `${calculatedSubtotal.toFixed(2)} ${invoice.currency}`,
       actualValue: `${invoice.subtotal.toFixed(2)} ${invoice.currency}`,
+      i18n: {
+        title: { key: "subtotalErrorTitle" },
+        description: {
+          key: "subtotalErrorDesc",
+          params: {
+            expected: calculatedSubtotal.toFixed(2),
+            actual: invoice.subtotal.toFixed(2),
+            currency: invoice.currency,
+          },
+        },
+      },
     });
   }
 
@@ -651,6 +821,18 @@ export function runDeterministicAudit(invoice: ExtractedInvoice): AuditResult {
       referenceDoc: duplicateMatch.erpDocNumber,
       expectedValue: "Yeni unikal faktura",
       actualValue: `Ödənilmiş sənəd (${duplicateMatch.paidDate})`,
+      i18n: {
+        title: { key: "duplicateTitle" },
+        description: {
+          key: "duplicateDesc",
+          params: {
+            invoice: duplicateMatch.invoiceNumber,
+            supplier: duplicateMatch.supplierName,
+            paidDate: duplicateMatch.paidDate,
+            erpDoc: duplicateMatch.erpDocNumber,
+          },
+        },
+      },
     });
   }
 
@@ -715,6 +897,10 @@ export function runDeterministicAudit(invoice: ExtractedInvoice): AuditResult {
   let statusLabelAz = "YAŞIL: ERP-yə Hazır (Avto-Təsdiq)";
   let statusSubtitleAz =
     "Bütün qiymətlər, anbar miqdarları və 18% ƏDV 100% uyğundur. 1C / SAP eksportuna tam hazırdır.";
+  let statusI18n: { label: I18nMessage; subtitle: I18nMessage } = {
+    label: { key: "verdictLabelGreen" },
+    subtitle: { key: "verdictSubtitleGreen" },
+  };
 
   if (hasCritical) {
     status = "RED";
@@ -724,11 +910,25 @@ export function runDeterministicAudit(invoice: ExtractedInvoice): AuditResult {
     )} AZN (ƏDV ilə ${formatAzn(
       totalLeakageWithVatAzn
     )} AZN) artıq ödəniş riski aşkarlandı və bloklandı.`;
+    statusI18n = {
+      label: { key: "verdictLabelRed" },
+      subtitle: {
+        key: "verdictSubtitleRed",
+        params: {
+          net: formatAzn(totalLeakageBlockedAzn),
+          gross: formatAzn(totalLeakageWithVatAzn),
+        },
+      },
+    };
   } else if (hasWarning) {
     status = "YELLOW";
     statusLabelAz = "SARI: Mühasib Yoxlaması Tələb Olunur";
     statusSubtitleAz =
       "Riyazi xəta yoxdur, lakin bəzi sətirlərdə naməlum SKU və ya aşağı oxunuş əminliyi var.";
+    statusI18n = {
+      label: { key: "verdictLabelYellow" },
+      subtitle: { key: "verdictSubtitleYellow" },
+    };
   }
 
   // Generate Step-by-Step Live Agent Reasoning Trace
@@ -747,6 +947,17 @@ export function runDeterministicAudit(invoice: ExtractedInvoice): AuditResult {
       detail: `Faktura № ${invoice.invoiceNumber} (${invoice.supplierName}, VÖEN: ${invoice.supplierVoen}) struktur JSON sxeminə çevrildi.`,
       status: "success",
       durationMs: 420,
+      i18n: {
+        title: { key: "stepVisionTitle", params: { lines: auditedLines.length } },
+        detail: {
+          key: "stepVisionDetail",
+          params: {
+            invoice: invoice.invoiceNumber,
+            supplier: invoice.supplierName,
+            voen: invoice.supplierVoen,
+          },
+        },
+      },
     },
     {
       stepNumber: 2,
@@ -762,6 +973,25 @@ export function runDeterministicAudit(invoice: ExtractedInvoice): AuditResult {
           : `Bütün təchizatçı adları AzərSənaye ERP kataloqundakı SKU kodlarına (205/207 hesabları) bağlandı.`,
       status: auditedLines.some((l) => !l.mappedSkuCode) ? "warning" : "success",
       durationMs: 380,
+      i18n: {
+        title:
+          conversionsPerformed > 0
+            ? {
+                key: "stepSkuTitleConverted",
+                params: { example: firstConversionExample },
+              }
+            : {
+                key: "stepSkuTitlePlain",
+                params: { lines: auditedLines.length },
+              },
+        detail:
+          conversionsPerformed > 0
+            ? {
+                key: "stepSkuDetailConverted",
+                params: { count: conversionsPerformed },
+              }
+            : { key: "stepSkuDetailPlain" },
+      },
     },
     {
       stepNumber: 3,
@@ -784,6 +1014,26 @@ export function runDeterministicAudit(invoice: ExtractedInvoice): AuditResult {
           ? "error"
           : "success",
       durationMs: 140,
+      i18n: {
+        title: { key: "stepMathTitle", params: { rate: vatRate } },
+        detail: hasHeaderMathError
+          ? {
+              key: "stepMathDetailError",
+              params: {
+                total: calculatedGrandTotal.toFixed(2),
+                currency: invoice.currency,
+              },
+            }
+          : {
+              key: "stepMathDetailOk",
+              params: {
+                subtotal: calculatedSubtotal.toFixed(2),
+                vat: calculatedVat.toFixed(2),
+                total: calculatedGrandTotal.toFixed(2),
+                currency: invoice.currency,
+              },
+            },
+      },
     },
     {
       stepNumber: 4,
@@ -799,6 +1049,28 @@ export function runDeterministicAudit(invoice: ExtractedInvoice): AuditResult {
         : `Müqavilə qiymətləri, anbardar təsdiqi və təkrar ödəniş bazası üzrə tam uyğunluq təsdiqləndi.`,
       status: hasCritical ? "error" : hasWarning ? "warning" : "success",
       durationMs: 310,
+      i18n: {
+        title: matchedGrn
+          ? {
+              key: "stepMatchTitle",
+              params: {
+                po: matchedPo?.poNumber || invoice.poNumber,
+                grn: matchedGrn.grnNumber,
+              },
+            }
+          : {
+              key: "stepMatchTitleNoGrn",
+              params: { po: matchedPo?.poNumber || invoice.poNumber },
+            },
+        detail: duplicateMatch
+          ? {
+              key: "stepMatchDetailDuplicate",
+              params: { erpDoc: duplicateMatch.erpDocNumber },
+            }
+          : hasCritical
+          ? { key: "stepMatchDetailCritical" }
+          : { key: "stepMatchDetailOk" },
+      },
     },
     {
       stepNumber: 5,
@@ -821,6 +1093,26 @@ export function runDeterministicAudit(invoice: ExtractedInvoice): AuditResult {
       status:
         status === "RED" ? "error" : status === "YELLOW" ? "warning" : "success",
       durationMs: 190,
+      i18n: {
+        title:
+          status === "RED"
+            ? {
+                key: "stepDecisionTitleRed",
+                params: { amount: formatAzn(totalLeakageBlockedAzn) },
+              }
+            : status === "YELLOW"
+            ? { key: "stepDecisionTitleYellow" }
+            : { key: "stepDecisionTitleGreen" },
+        detail:
+          status === "RED"
+            ? { key: "stepDecisionDetailRed" }
+            : status === "YELLOW"
+            ? { key: "stepDecisionDetailYellow" }
+            : {
+                key: "stepDecisionDetailGreen",
+                params: { amount: formatAzn(approvedPayableGrossAzn) },
+              },
+      },
     },
   ];
 
@@ -830,6 +1122,7 @@ export function runDeterministicAudit(invoice: ExtractedInvoice): AuditResult {
     status,
     statusLabelAz,
     statusSubtitleAz,
+    statusI18n,
     invoice,
     auditedLines,
     mathSummary: {

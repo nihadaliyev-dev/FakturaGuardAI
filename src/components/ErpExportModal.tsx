@@ -23,6 +23,7 @@ import { AUDIT_ENGINE_VERSION,
   generateSapOdooPayload,
 } from "@/lib/erpExporters";
 import type { AuditResult } from "@/types/invoice";
+import { useI18n } from "@/lib/i18n/I18nProvider";
 
 interface ErpExportModalProps {
   isOpen: boolean;
@@ -55,6 +56,7 @@ export default function ErpExportModal({
   onClose,
   auditResult,
 }: ErpExportModalProps) {
+  const { d } = useI18n();
   const [activeTab, setActiveTab] = useState<"files" | "api">("files");
   const [pushing, setPushing] = useState(false);
   const [pushResult, setPushResult] = useState<PushResponse | null>(null);
@@ -133,14 +135,14 @@ export default function ErpExportModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           auditResult,
-          targetSystem: "1C:Mühasibatlıq 8.3 (CommerceML 2.08 / OData)",
+          targetSystem: d.erpExport.oneCStructure,
         }),
       });
       setPushResult((await res.json()) as PushResponse);
     } catch {
       setPushResult({
         ok: false,
-        message: "Şəbəkə xətası — /api/export-erp cavab vermədi.",
+        message: d.erpExport.networkError,
       });
     } finally {
       setPushing(false);
@@ -164,14 +166,13 @@ export default function ErpExportModal({
     >
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header */}
-        <div className="bg-navy-900 text-white px-6 py-4 flex items-center justify-between">
+        <div className="bg-navy-900 text-white px-6 py-4 flex items-start justify-between gap-3">
           <div>
             <h3 className="text-lg font-semibold tracking-tight">
-              Universal ERP İnteqrasiya və Eksport Mərkəzi
+              {d.erpExport.title}
             </h3>
             <p className="text-xs text-slate-300 mt-0.5">
-              1C CommerceML 2.08 (XML), Excel / Logo Tiger (UTF-8 CSV) və 1C
-              OData göndərişi
+              {d.erpExport.subtitle}
             </p>
           </div>
           <button
@@ -195,7 +196,7 @@ export default function ErpExportModal({
             }`}
           >
             <Download className="w-4 h-4" />
-            Birbaşa Fayl Endirmə (1C XML & Excel CSV)
+            {d.erpExport.fileSection}
           </button>
 
           <button
@@ -208,7 +209,7 @@ export default function ErpExportModal({
             }`}
           >
             <Code2 className="w-4 h-4" />
-            1C OData göndərişi & JSON yükü
+            {d.erpExport.pushSection}
           </button>
         </div>
 
@@ -219,15 +220,11 @@ export default function ErpExportModal({
           <div className="flex items-start gap-3 rounded-xl border border-indigo-200 bg-indigo-50/60 px-4 py-3">
             <ScrollText className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
             <p className="text-[0.75rem] text-indigo-950 leading-relaxed">
-              Hər üç formatın içində tam{" "}
-              <strong className="font-semibold">audit jurnalı</strong> var: icra
-              edilmiş bütün qaydalar, hər sətrin SKU uyğunluq balı və mühərrik
-              versiyası{" "}
+              {d.erpExport.trailNotice}{" "}
               <span className="font-mono text-[0.6875rem]">
                 ({AUDIT_ENGINE_VERSION})
               </span>
-              . Bir il sonra sənədi açan auditor ödənişin niyə təsdiqləndiyini
-              və ya bloklandığını heç nəyi yenidən işə salmadan görür.
+              {d.erpExport.trailNoticeTail}
             </p>
           </div>
 
@@ -240,24 +237,23 @@ export default function ErpExportModal({
                     <FileCode className="w-6 h-6" />
                   </div>
                   <span className="text-[0.6875rem] font-semibold text-amber-800 bg-amber-100 px-2.5 py-0.5 rounded-full">
-                    Azərbaycanda #1 ERP Standartı
+                    {d.erpExport.oneCBadge}
                   </span>
                   <h4 className="text-base font-semibold text-slate-900 mt-2">
-                    1C:Mühasibatlıq 8.3 — CommerceML 2.08
+                    {d.erpExport.oneCTitle}
                   </h4>
                   <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                    Standartın öz element adları ilə:{" "}
+                    {d.erpExport.oneCDetailLead}{" "}
                     <span className="font-mono text-[0.6875rem]">
                       КоммерческаяИнформация → Документ → Товары
                     </span>
-                    , ÖKEI vahid kodları (796/166/112/006), VÖEN{" "}
+                    {d.erpExport.oneCDetailMid}{" "}
                     <span className="font-mono text-[0.6875rem]">ИНН</span>{" "}
-                    sahəsində. Audit jurnalı{" "}
+                    {d.erpExport.oneCDetailField}{" "}
                     <span className="font-mono text-[0.6875rem]">
                       ЗначенияРеквизитов
-                    </span>{" "}
-                    daxilində — 1C sənədin &ldquo;Əlavə rekvizitlər&rdquo;
-                    bölməsində göstərir.
+                    </span>
+                    {d.erpExport.oneCDetailTail}
                   </p>
                 </div>
 
@@ -273,7 +269,7 @@ export default function ErpExportModal({
                   className="mt-5 w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs font-semibold shadow transition"
                 >
                   <Download className="w-4 h-4" />
-                  1C XML Faylını Endir (.xml)
+                  {d.erpExport.downloadXml}
                 </button>
               </div>
 
@@ -284,15 +280,13 @@ export default function ErpExportModal({
                     <FileSpreadsheet className="w-6 h-6" />
                   </div>
                   <span className="text-[0.6875rem] font-semibold text-emerald-800 bg-emerald-100 px-2.5 py-0.5 rounded-full">
-                    UTF-8 BOM • Azərbaycan Şrift Dəstəyi
+                    {d.erpExport.csvNote}
                   </span>
                   <h4 className="text-base font-semibold text-slate-900 mt-2">
-                    Excel & Logo Tiger ERP (CSV)
+                    {d.erpExport.csvTitle}
                   </h4>
                   <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                    Microsoft Excel-də &ldquo;ə, ı, ö, ü, ç, ş, ğ&rdquo; hərfləri
-                    pozulmadan açılan, bütün 3-tərəfli audit statuslarını əks
-                    etdirən cədvəl.
+                    {d.erpExport.csvDetail}
                   </p>
                 </div>
 
@@ -308,7 +302,7 @@ export default function ErpExportModal({
                   className="mt-5 w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow transition"
                 >
                   <Download className="w-4 h-4" />
-                  Excel / CSV Faylını Endir (.csv)
+                  {d.erpExport.downloadCsv}
                 </button>
               </div>
             </div>
@@ -339,8 +333,8 @@ export default function ErpExportModal({
                     }`}
                   >
                     {oneC?.oneCConfigured
-                      ? "Canlı 1C bazası qoşulub"
-                      : "Simulyasiya rejimi — canlı 1C bazası qoşulmayıb"}
+                      ? d.erpExport.liveConnected
+                      : d.erpExport.simulationNotice}
                   </div>
                   <p
                     className={`text-[0.75rem] mt-1 leading-relaxed ${
@@ -351,16 +345,15 @@ export default function ErpExportModal({
                   >
                     {oneC?.oneCConfigured ? (
                       <>
-                        Hədəf:{" "}
+                        {d.erpExport.targetLabel}:{" "}
                         <span className="font-mono text-[0.6875rem]">
                           {oneC.oneCTarget}
                         </span>
-                        . Sənəd{" "}
+                        {d.erpExport.liveDetailMid}{" "}
                         <span className="font-mono text-[0.6875rem]">
                           Document_ПоступлениеТоваровУслуг
-                        </span>{" "}
-                        kimi, <strong>keçirilməmiş</strong> (Posted=false)
-                        yaradılır — son sözü mühasib deyir.
+                        </span>
+                        {d.erpExport.liveDetailTail}
                       </>
                     ) : (
                       <>
@@ -375,9 +368,7 @@ export default function ErpExportModal({
                         <span className="font-mono text-[0.6875rem]">
                           ONEC_PASSWORD
                         </span>{" "}
-                        təyin edildikdə bu düymə həqiqi OData sorğusu göndərir.
-                        İndi isə yalnız CommerceML faylı hazırlanır — uydurma
-                        &ldquo;200 OK&rdquo; göstərilmir.
+                        {d.erpExport.simDetailTail}
                       </>
                     )}
                   </p>
@@ -405,7 +396,7 @@ export default function ErpExportModal({
                     <div className="text-[0.8125rem] font-semibold">
                       {pushResult.message ??
                         pushResult.error ??
-                        "Cavab alınmadı."}
+                        d.erpExport.noResponse}
                     </div>
                     {pushResult.steps && pushResult.steps.length > 0 && (
                       <ul className="mt-2 space-y-1 font-mono text-[0.6875rem] opacity-90">
@@ -418,17 +409,16 @@ export default function ErpExportModal({
                     )}
                     {pushResult.mode === "live" && pushResult.ok && (
                       <div className="text-[0.6875rem] font-mono mt-2 opacity-90">
-                        Müxabirləşmə: Debet 205/206/207, Debet 241 (ƏDV) → Kredit
-                        531.01 · Audit jurnalı ЗначенияРеквизитов-da saxlanıldı.
+                        {d.erpExport.postingLine}
                       </div>
                     )}
                   </div>
                 </div>
               )}
 
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <span className="text-[0.75rem] font-medium text-slate-500">
-                  SAP S/4HANA & Odoo üçün eyni auditin JSON yükü
+                  {d.erpExport.jsonNote}
                 </span>
                 <button
                   type="button"
@@ -438,12 +428,12 @@ export default function ErpExportModal({
                   {copiedJson ? (
                     <>
                       <Check className="w-3.5 h-3.5 text-emerald-600" />
-                      Kopyalandı
+                      {d.common.copied}
                     </>
                   ) : (
                     <>
                       <Copy className="w-3.5 h-3.5" />
-                      JSON Kopyala
+                      {d.erpExport.copyJson}
                     </>
                   )}
                 </button>
@@ -466,8 +456,8 @@ export default function ErpExportModal({
                     <Send className="w-4 h-4" />
                   )}
                   {oneC?.oneCConfigured
-                    ? "1C bazasına göndər (OData)"
-                    : "1C göndərişini yoxla (simulyasiya)"}
+                    ? d.erpExport.pushLive
+                    : d.erpExport.pushSimulated}
                 </button>
               </div>
             </div>

@@ -28,6 +28,7 @@ import {
 } from "@/lib/documentBuilder";
 import type { DraftDocument } from "@/lib/documentBuilder";
 import { MOCK_CATALOG } from "@/lib/catalogSource";
+import { az, ru, en, resolveEngineMessage } from "@/lib/i18n";
 import { PURCHASE_ORDERS } from "@/data/mockErpDb";
 import { naiveOcrMatch, naiveBlobConversion } from "@/lib/ocrBaseline";
 import { readFileSync } from "node:fs";
@@ -854,6 +855,52 @@ describe("OCR baseline contrast (proof screen)", () => {
     );
     assert.equal(engineSource.includes("ocrBaseline"), false);
   });
+
+  it("explains itself in all three languages on every preset", () => {
+    // The comparison tab is a claim made on stage; a judge switching to RU or
+    // EN must still read *why* the baseline landed where it did, not a blank.
+    const presets: [string, string, number][] = [
+      ["Bolt M12x40 (Qutu 100 əd)", "ədəd", 2000],
+      ["Qayka M12 DIN 934 (bolt M12x40 üçün)", "ədəd", 500],
+      ["Hidravlik Yag ISO 46 kanistr", "kanistr", 3],
+      ["Масло гидравл. 20л канистр", "шт", 5],
+    ];
+
+    for (const [desc, unit, qty] of presets) {
+      const line = probe(desc, unit, qty);
+      const match = naiveOcrMatch(line);
+      const blob = naiveBlobConversion(line, match.sku);
+
+      for (const [name, dict] of [
+        ["az", az],
+        ["ru", ru],
+        ["en", en],
+      ] as const) {
+        for (const note of [
+          { msg: match.noteI18n, fallback: match.noteAz },
+          { msg: blob.noteI18n, fallback: blob.noteAz },
+        ]) {
+          const text = resolveEngineMessage(dict, note.msg, note.fallback);
+          assert.ok(
+            text.trim().length > 0,
+            `${name}: empty baseline note for "${desc}"`
+          );
+          assert.equal(
+            /\{[a-zA-Z]+\}/.test(text),
+            false,
+            `${name}: unfilled placeholder in "${text}"`
+          );
+          if (name !== "az") {
+            assert.notEqual(
+              text,
+              note.fallback,
+              `${name}: baseline note "${note.msg.key}" is missing a translation`
+            );
+          }
+        }
+      }
+    }
+  });
 });
 
 // --------------------------------------------------------------------------
@@ -1134,5 +1181,168 @@ describe("vision extraction tolerance", () => {
         coerceExtraction({ ...minimalRealInvoice, lineItems: [] })
       )
     );
+  });
+});
+
+/**
+ * Trilingual UI.
+ *
+ * The audit engine now attaches a language-neutral `i18n` handle to every
+ * anomaly and every reasoning step so the screen can be shown in AZ/RU/EN. The
+ * engine's own Azerbaijani prose is unchanged and still drives the CommerceML
+ * export and the audit trail — these tests guard the new field, not a new
+ * source of truth.
+ */
+describe("engine messages are translatable", () => {
+  /** Every leaf path in a dictionary, so two dictionaries can be compared. */
+  const keyPaths = (obj: unknown, prefix = ""): string[] => {
+    if (typeof obj !== "object" || obj === null) return [prefix];
+    return Object.entries(obj as Record<string, unknown>).flatMap(([k, v]) =>
+      keyPaths(v, prefix ? `${prefix}.${k}` : k)
+    );
+  };
+
+  it("all three dictionaries carry exactly the same keys", () => {
+    const azKeys = keyPaths(az).sort();
+    for (const [name, dict] of [
+      ["ru", ru],
+      ["en", en],
+    ] as const) {
+      const keys = keyPaths(dict).sort();
+      assert.deepEqual(
+        keys,
+        azKeys,
+        `${name}.ts has drifted from az.ts — a missing key renders blank on stage`
+      );
+    }
+  });
+
+  it("no dictionary leaf is empty in any language", () => {
+    for (const [name, dict] of [
+      ["az", az],
+      ["ru", ru],
+      ["en", en],
+    ] as const) {
+      const walk = (obj: unknown, path: string): void => {
+        if (typeof obj === "string") {
+          assert.ok(obj.trim().length > 0, `${name}.${path} is empty`);
+          return;
+        }
+        for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
+          walk(v, path ? `${path}.${k}` : k);
+        }
+      };
+      walk(dict, "");
+    }
+  });
+
+  it("every anomaly the trap invoice raises resolves in all three languages", () => {
+    const r = runDeterministicAudit(clone(SAMPLE_TRAP_INVOICE));
+    assert.ok(r.anomalies.length > 0);
+
+    for (const anomaly of r.anomalies) {
+      assert.ok(
+        anomaly.i18n,
+        `anomaly ${anomaly.type} carries no i18n handle — it would stay Azerbaijani under an English UI`
+      );
+      for (const dict of [az, ru, en]) {
+        for (const msg of [anomaly.i18n!.title, anomaly.i18n!.description]) {
+          const text = resolveEngineMessage(dict, msg, "__FALLBACK__");
+          assert.notEqual(
+            text,
+            "__FALLBACK__",
+            `missing engine key "${msg.key}"`
+          );
+          // An unfilled slot means the engine passed params the template does
+          // not name, which reads as a bug on screen.
+          assert.ok(
+            !/\{\w+\}/.test(text),
+            `unfilled placeholder in "${msg.key}": ${text}`
+          );
+        }
+      }
+    }
+  });
+
+  it("every reasoning step resolves in all three languages", () => {
+    for (const invoice of [
+      SAMPLE_CLEAN_INVOICE,
+      SAMPLE_TRAP_INVOICE,
+      SAMPLE_DUPLICATE_INVOICE,
+    ]) {
+      const r = runDeterministicAudit(clone(invoice));
+      assert.equal(r.reasoningSteps.length, 5);
+
+      for (const step of r.reasoningSteps) {
+        assert.ok(step.i18n, `step ${step.phase} carries no i18n handle`);
+        for (const dict of [az, ru, en]) {
+          for (const msg of [step.i18n!.title, step.i18n!.detail]) {
+            const text = resolveEngineMessage(dict, msg, "__FALLBACK__");
+            assert.notEqual(text, "__FALLBACK__", `missing key "${msg.key}"`);
+            assert.ok(
+              !/\{\w+\}/.test(text),
+              `unfilled placeholder in "${msg.key}": ${text}`
+            );
+          }
+        }
+      }
+    }
+  });
+
+  it("the verdict banner, line notes and match reasons all resolve", () => {
+    for (const invoice of [
+      SAMPLE_CLEAN_INVOICE,
+      SAMPLE_TRAP_INVOICE,
+      SAMPLE_DUPLICATE_INVOICE,
+    ]) {
+      const r = runDeterministicAudit(clone(invoice));
+
+      assert.ok(r.statusI18n, "verdict banner carries no i18n handle");
+      const messages = [
+        r.statusI18n!.label,
+        r.statusI18n!.subtitle,
+        ...r.auditedLines.flatMap((l) => l.statusNoteI18n ?? []),
+        ...r.auditedLines.flatMap((l) => l.skuMatchNoteI18n ?? []),
+      ];
+
+      for (const dict of [az, ru, en]) {
+        for (const msg of messages) {
+          const text = resolveEngineMessage(dict, msg, "__FALLBACK__");
+          assert.notEqual(text, "__FALLBACK__", `missing key "${msg.key}"`);
+          assert.ok(
+            !/\{\w+\}/.test(text),
+            `unfilled placeholder in "${msg.key}": ${text}`
+          );
+        }
+      }
+    }
+  });
+
+  it("every audited line carries a structured note for its status", () => {
+    // An empty note array would render a blank status cell in RU/EN while the
+    // Azerbaijani prose still said something — the two must not disagree.
+    const r = runDeterministicAudit(clone(SAMPLE_TRAP_INVOICE));
+    for (const line of r.auditedLines) {
+      assert.ok(
+        (line.statusNoteI18n?.length ?? 0) > 0,
+        `line ${line.lineNumber} has prose "${line.statusNote}" but no structured note`
+      );
+    }
+  });
+
+  it("falls back to the engine's own prose when a key is unknown", () => {
+    assert.equal(
+      resolveEngineMessage(az, { key: "no-such-key" }, "orijinal mətn"),
+      "orijinal mətn"
+    );
+    assert.equal(resolveEngineMessage(az, undefined, "orijinal mətn"), "orijinal mətn");
+  });
+
+  it("the engine still emits its Azerbaijani prose for exports and the trail", () => {
+    const r = runDeterministicAudit(clone(SAMPLE_TRAP_INVOICE));
+    for (const anomaly of r.anomalies) {
+      assert.ok(anomaly.title.trim().length > 0);
+      assert.ok(anomaly.description.trim().length > 0);
+    }
   });
 });

@@ -8,6 +8,8 @@ import {
   type SampleScenario,
   type SampleScenarioId,
 } from "@/data/sampleInvoices";
+import { useI18n } from "@/lib/i18n/I18nProvider";
+import type { Dictionary } from "@/lib/i18n";
 
 interface UploadZoneProps {
   onSelectSample: (sampleId: SampleScenarioId) => void;
@@ -15,13 +17,37 @@ interface UploadZoneProps {
   isAnalyzing: boolean;
 }
 
-/** What the machine does to a document, as four readings, not four feature cards. */
-const SPEC_STRIP = [
-  { k: "Oxunuş", v: "PDF, e-Qaimə, əyri skan, telefon şəkli" },
-  { k: "Dillər", v: "Azərbaycan, rus, ingilis" },
-  { k: "Riyaziyyat", v: "Saf TypeScript, LLM-siz" },
-  { k: "Üzləşdirmə", v: "Sifariş + anbar aktı + ödəniş tarixçəsi" },
-];
+/**
+ * The scenario labels live in the dictionary rather than in `sampleInvoices.ts`
+ * so the entry screen translates with the rest of the UI. The invoices
+ * themselves stay exactly as they are — a supplier's Russian line is the thing
+ * being demonstrated, not UI chrome.
+ */
+const SAMPLE_COPY: Record<
+  SampleScenarioId,
+  (d: Dictionary) => { badge: string; title: string; subtitle: string }
+> = {
+  "sample-clean": (d) => ({
+    badge: d.samples.cleanBadge,
+    title: d.samples.cleanTitle,
+    subtitle: d.samples.cleanSubtitle,
+  }),
+  "sample-trap": (d) => ({
+    badge: d.samples.trapBadge,
+    title: d.samples.trapTitle,
+    subtitle: d.samples.trapSubtitle,
+  }),
+  "sample-yellow": (d) => ({
+    badge: d.samples.yellowBadge,
+    title: d.samples.yellowTitle,
+    subtitle: d.samples.yellowSubtitle,
+  }),
+  "sample-duplicate": (d) => ({
+    badge: d.samples.duplicateBadge,
+    title: d.samples.duplicateTitle,
+    subtitle: d.samples.duplicateSubtitle,
+  }),
+};
 
 const OUTCOME_STYLES: Record<
   SampleScenario["expectedOutcome"],
@@ -49,8 +75,16 @@ export default function UploadZone({
   onUploadFile,
   isAnalyzing,
 }: UploadZoneProps) {
+  const { d, intlTag } = useI18n();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+
+  const specStrip = [
+    { k: d.upload.capReading, v: d.upload.capReadingDetail },
+    { k: d.upload.capLanguages, v: d.upload.capLanguagesDetail },
+    { k: d.upload.capMath, v: d.upload.capMathDetail },
+    { k: d.upload.capMatching, v: d.upload.capMatchingDetail },
+  ];
 
   const processSelectedFile = (file: File) => {
     const reader = new FileReader();
@@ -94,17 +128,14 @@ export default function UploadZone({
       <section className="rounded-2xl overflow-hidden border border-slate-200 bg-white shadow-md">
         <div className="bg-navy-900 chassis-grid px-6 py-5">
           <h1 className="text-[1.375rem] sm:text-[1.625rem] font-semibold text-white tracking-[-0.015em] leading-tight max-w-3xl">
-            Təchizatçı fakturasını qoyun — agent ödəniləcək məbləği özü hesablayıb
-            qərar versin.
+            {d.upload.heroTitle}
           </h1>
           <p className="text-[0.8125rem] text-slate-400 mt-2.5 max-w-2xl leading-relaxed">
-            Sənəd oxunur, mallar zavodun kataloquna bağlanır, bütün məbləğlər
-            sıfırdan yenidən hesablanır və nəticə sifariş, anbar aktı və ödəniş
-            tarixçəsi ilə tutuşdurulur.
+            {d.upload.heroSubtitle}
           </p>
 
           <dl className="mt-5 grid grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-3 border-t border-white/[0.07] pt-4">
-            {SPEC_STRIP.map((spec) => (
+            {specStrip.map((spec) => (
               <div key={spec.k}>
                 <dt className="font-mono text-[0.625rem] text-slate-500">
                   {spec.k}
@@ -133,7 +164,7 @@ export default function UploadZone({
           }}
           role="button"
           tabIndex={0}
-          aria-label="Faktura faylı seçin və ya bura sürüşdürün"
+          aria-label={d.upload.dropTitle}
           className={`relative p-6 sm:p-8 cursor-pointer transition-colors duration-200 ${
             isDragging ? "bg-blue-50" : "bg-white hover:bg-slate-50"
           }`}
@@ -172,9 +203,7 @@ export default function UploadZone({
                 }`}
               />
               <p className="text-[0.9375rem] font-medium text-slate-900">
-                {isDragging
-                  ? "Buraxın — audit dərhal başlayır"
-                  : "Faylı bura sürüşdürün və ya seçmək üçün klikləyin"}
+                {isDragging ? d.upload.dropActive : d.upload.dropHint}
               </p>
               <p className="font-mono text-[0.6875rem] text-slate-500 mt-2">
                 PDF · PNG · JPG · WEBP · SVG
@@ -188,16 +217,17 @@ export default function UploadZone({
       <section>
         <div className="flex items-baseline justify-between gap-4 mb-3">
           <h2 className="text-[0.9375rem] font-semibold text-slate-900">
-            Hazır sənədlər
+            {d.upload.samplesTitle}
           </h2>
           <p className="text-[0.75rem] text-slate-500">
-            Hər biri fərqli bir qərara aparır
+            {d.upload.samplesHint}
           </p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
           {SAMPLE_SCENARIOS.map((scenario) => {
             const style = OUTCOME_STYLES[scenario.expectedOutcome];
+            const copy = SAMPLE_COPY[scenario.id](d);
             return (
               <article
                 key={scenario.id}
@@ -220,14 +250,14 @@ export default function UploadZone({
                     <span
                       className={`text-[0.6875rem] font-medium ${style.text}`}
                     >
-                      {scenario.badge}
+                      {copy.badge}
                     </span>
                   </div>
 
                   <button
                     type="button"
                     onClick={(e) => handleDownloadSampleSvg(e, scenario)}
-                    title="Faylı endirib yuxarıdakı sahəyə sürüşdürə bilərsiniz"
+                    title={d.upload.downloadHint}
                     className="inline-flex items-center gap-1.5 font-mono text-[0.625rem] text-slate-500 hover:text-slate-900 transition-colors shrink-0"
                   >
                     <Download className="w-3 h-3" />
@@ -236,24 +266,24 @@ export default function UploadZone({
                 </div>
 
                 <h3 className="text-[1.0625rem] font-semibold text-slate-900 mt-3 tracking-[-0.01em]">
-                  {scenario.buttonTitle}
+                  {copy.title}
                 </h3>
                 <p className="text-[0.8125rem] text-slate-600 mt-1.5 leading-relaxed">
-                  {scenario.buttonSubtitle}
+                  {copy.subtitle}
                 </p>
 
-                <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
+                <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
                   <span className="font-mono text-[0.75rem] text-slate-500">
                     {scenario.invoice.invoiceNumber} ·{" "}
                     <span className="text-slate-900 font-medium">
-                      {scenario.invoice.grandTotal.toLocaleString("en-US", {
+                      {scenario.invoice.grandTotal.toLocaleString(intlTag, {
                         minimumFractionDigits: 2,
                       })}{" "}
                       {scenario.invoice.currency}
                     </span>
                   </span>
                   <span className="inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-blue-700">
-                    Auditi başlat
+                    {d.upload.startAudit}
                     <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
                   </span>
                 </div>

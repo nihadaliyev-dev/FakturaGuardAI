@@ -14,6 +14,8 @@ import {
 import { matchSku, resolveConversion } from "@/lib/auditEngine";
 import { naiveOcrMatch, naiveBlobConversion } from "@/lib/ocrBaseline";
 import type { ExtractedLineItem } from "@/types/invoice";
+import { useI18n } from "@/lib/i18n/I18nProvider";
+import type { Dictionary } from "@/lib/i18n";
 
 interface ProbeInput {
   rawDescription: string;
@@ -25,8 +27,9 @@ interface ProbeInput {
 
 interface Preset extends ProbeInput {
   id: string;
-  title: string;
-  whyAz: string;
+  /** Dictionary key under `ocr`; the preset data itself never translates. */
+  titleKey: keyof Dictionary["ocr"];
+  whyKey: keyof Dictionary["ocr"];
 }
 
 /**
@@ -38,9 +41,8 @@ interface Preset extends ProbeInput {
 const PRESETS: Preset[] = [
   {
     id: "packaging",
-    title: "Qablaşdırma tələsi",
-    whyAz:
-      "Qablaşdırma sözü sərbəst mətndə görünür, lakin təchizatçı artıq baza vahidində hesab kəsib.",
+    titleKey: "presetPackaging",
+    whyKey: "presetPackagingNote",
     rawDescription: "Bolt M12x40 (Qutu 100 əd)",
     rawUnit: "ədəd",
     rawQuantity: 2000,
@@ -49,9 +51,8 @@ const PRESETS: Preset[] = [
   },
   {
     id: "wrong-sku",
-    title: "Yanlış nomenklatura",
-    whyAz:
-      "Təsvirdə həm qayka, həm də bolt keçir. Alt-sətir axtarışı kataloqda birinci rast gəldiyini seçir.",
+    titleKey: "presetWrongSku",
+    whyKey: "presetWrongSkuNote",
     rawDescription: "Qayka M12 DIN 934 (bolt M12x40 üçün)",
     rawUnit: "ədəd",
     rawQuantity: 500,
@@ -60,9 +61,8 @@ const PRESETS: Preset[] = [
   },
   {
     id: "ocr-noise",
-    title: "OCR səsi və diakritika",
-    whyAz:
-      "Skan zamanı «ğ» hərfi «g» kimi oxunub. Hərfi uyğunluq axtaran sistem sətri itirir.",
+    titleKey: "presetNoise",
+    whyKey: "presetNoiseNote",
     rawDescription: "Hidravlik Yag ISO 46 kanistr",
     rawUnit: "kanistr",
     rawQuantity: 3,
@@ -71,9 +71,8 @@ const PRESETS: Preset[] = [
   },
   {
     id: "math",
-    title: "Təchizatçının vurma xətası",
-    whyAz:
-      "Sətir cəmi 5 × 130 = 650 olmalıdır, fakturada 680 yazılıb. OCR yazılanı köçürür.",
+    titleKey: "presetMath",
+    whyKey: "presetMathNote",
     rawDescription: "Масло гидравл. 20л канистр",
     rawUnit: "шт",
     rawQuantity: 5,
@@ -83,58 +82,33 @@ const PRESETS: Preset[] = [
 ];
 
 const CAPABILITIES: {
-  dimension: string;
-  ocr: string;
+  dimension: keyof Dictionary["ocr"];
+  ocr: keyof Dictionary["ocr"];
   ocrOk: boolean;
-  ours: string;
+  ours: keyof Dictionary["ocr"];
 }[] = [
   {
-    dimension: "Sənədin oxunması",
-    ocr: "Sabit şablon — hər təchizatçı üçün ayrıca zona konfiqurasiyası",
+    dimension: "rowReading",
+    ocr: "rowReadingLegacy",
     ocrOk: false,
-    ours: "Multimodal Vision — şablonsuz, əzik foto və e-Qaimə daxil",
+    ours: "rowReadingOurs",
   },
+  { dimension: "rowNames", ocr: "rowNamesLegacy", ocrOk: false, ours: "rowNamesOurs" },
+  { dimension: "rowUnits", ocr: "rowUnitsLegacy", ocrOk: false, ours: "rowUnitsOurs" },
+  { dimension: "rowMath", ocr: "rowMathLegacy", ocrOk: false, ours: "rowMathOurs" },
+  { dimension: "rowMatch", ocr: "rowMatchLegacy", ocrOk: false, ours: "rowMatchOurs" },
   {
-    dimension: "AZ / RU / EN mal adları",
-    ocr: "Hərfi alt-sətir müqayisəsi, diakritika uyğunsuzluğunda itir",
+    dimension: "rowUnsure",
+    ocr: "rowUnsureLegacy",
     ocrOk: false,
-    ours: "Diakritika normallaşdırması + çoxdilli sinonim kataloqu",
+    ours: "rowUnsureOurs",
   },
+  { dimension: "rowTrace", ocr: "rowTraceLegacy", ocrOk: false, ours: "rowTraceOurs" },
   {
-    dimension: "Ölçü vahidi",
-    ocr: "Yazılan vahidi olduğu kimi götürür və ya kor-koranə açar söz axtarır",
-    ocrOk: false,
-    ours: "Ciddi prioritetli çevrilmə: baza vahidi → vahid → təsvir",
-  },
-  {
-    dimension: "Riyaziyyat",
-    ocr: "Fakturadakı rəqəmləri ERP-ə köçürür",
-    ocrOk: false,
-    ours: "Hər məbləğ saf TypeScript-də yenidən hesablanır (LLM-siz)",
-  },
-  {
-    dimension: "Müqavilə və anbarla üzləşdirmə",
-    ocr: "Yoxdur — bu, insan işidir",
-    ocrOk: false,
-    ours: "Avtomatik 3-tərəfli: PO + Anbar Qəbul Aktı + ödəniş tarixçəsi",
-  },
-  {
-    dimension: "Əmin olmadıqda davranış",
-    ocr: "Həmişə bir cavab verir — səhv olsa belə",
-    ocrOk: false,
-    ours: "Baldan aşağı və ya bərabər nəticədə imtina edir → mühasibə ötürür",
-  },
-  {
-    dimension: "İzlənə bilənlik",
-    ocr: "Oxunuş etibarlılığı faizi (varsa)",
-    ocrOk: false,
-    ours: "Eksport sənədinin içində tam audit jurnalı: hər qayda, hər nəticə",
-  },
-  {
-    dimension: "Nəticə",
-    ocr: "Daxiletmə sürətlənir, nəzarət insanda qalır",
+    dimension: "rowOutcome",
+    ocr: "rowOutcomeLegacy",
     ocrOk: true,
-    ours: "Ödəniş qərarı verilir: avto-təsdiq, yoxlama və ya blok + etiraz",
+    ours: "rowOutcomeOurs",
   },
 ];
 
@@ -145,6 +119,7 @@ const num = (v: number, d = 2) =>
   });
 
 export default function OcrComparison() {
+  const { d, t, e } = useI18n();
   const [probe, setProbe] = useState<ProbeInput>(PRESETS[0]);
   const [activePreset, setActivePreset] = useState<string>(PRESETS[0].id);
 
@@ -221,15 +196,10 @@ export default function OcrComparison() {
           </div>
           <div>
             <h2 className="text-2xl font-semibold text-slate-900 tracking-tight">
-              Niyə bu, sadəcə OCR deyil?
+              {d.ocr.title}
             </h2>
             <p className="text-sm text-slate-600 mt-1 leading-relaxed max-w-4xl">
-              OCR sənədi <strong>mətnə</strong> çevirir. FakturaGuard sənədi{" "}
-              <strong>ödəniş qərarına</strong> çevirir. Aşağıdakı laboratoriya
-              iddia deyil: hər iki alqoritm elə indi, bu səhifədə, eyni sətir
-              üzərində işləyir. Sol sütun bu layihənin əvvəlki versiyasında
-              işləyən və sonradan düzəldilən alqoritmdir — şablon əsaslı OCR
-              alətlərinin bu gün də istifadə etdiyi məntiq.
+              {d.ocr.intro}
             </p>
           </div>
         </div>
@@ -241,7 +211,7 @@ export default function OcrComparison() {
           <div className="flex items-center gap-2 mb-3">
             <Play className="w-4 h-4 text-blue-600" />
             <h3 className="text-base font-semibold text-slate-900">
-              Canlı Laboratoriya — bir faktura sətri, iki alqoritm
+              {d.ocr.labTitle}
             </h3>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -256,18 +226,18 @@ export default function OcrComparison() {
                     : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
                 }`}
               >
-                {p.title}
+                {d.ocr[p.titleKey]}
               </button>
             ))}
             {activePreset === "custom" && (
               <span className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white border border-indigo-700">
-                Sizin sətriniz
+                {d.ocr.yourLine}
               </span>
             )}
           </div>
           {activePresetDef && (
             <p className="mt-2.5 text-xs text-slate-600 leading-relaxed">
-              {activePresetDef.whyAz}
+              {d.ocr[activePresetDef.whyKey]}
             </p>
           )}
         </div>
@@ -279,7 +249,7 @@ export default function OcrComparison() {
               htmlFor="probe-desc"
               className="block font-mono text-[0.625rem] font-medium text-slate-500 mb-1"
             >
-              Təchizatçının yazdığı mal adı
+              {d.ocr.supplierWrote}
             </label>
             <input
               id="probe-desc"
@@ -294,7 +264,7 @@ export default function OcrComparison() {
               htmlFor="probe-unit"
               className="block font-mono text-[0.625rem] font-medium text-slate-500 mb-1"
             >
-              Vahid
+              {d.ocr.unitLabel}
             </label>
             <input
               id="probe-unit"
@@ -309,7 +279,7 @@ export default function OcrComparison() {
               htmlFor="probe-qty"
               className="block font-mono text-[0.625rem] font-medium text-slate-500 mb-1"
             >
-              Miqdar
+              {d.ocr.qtyLabel}
             </label>
             <input
               id="probe-qty"
@@ -324,7 +294,7 @@ export default function OcrComparison() {
               htmlFor="probe-price"
               className="block font-mono text-[0.625rem] font-medium text-slate-500 mb-1"
             >
-              Qiymət
+              {d.ocr.priceLabel}
             </label>
             <input
               id="probe-price"
@@ -340,7 +310,7 @@ export default function OcrComparison() {
               htmlFor="probe-total"
               className="block font-mono text-[0.625rem] font-medium text-slate-500 mb-1"
             >
-              Fakturada yazılan cəm
+              {d.ocr.printedTotal}
             </label>
             <input
               id="probe-total"
@@ -362,14 +332,14 @@ export default function OcrComparison() {
             <div className="flex items-center gap-2 mb-4">
               <ScanLine className="w-5 h-5 text-slate-500" />
               <h4 className="text-[0.8125rem] font-semibold text-slate-600">
-                Klassik OCR + Şablon Uyğunluğu
+                {d.ocr.legacyEngine}
               </h4>
             </div>
 
             <dl className="space-y-3 text-xs">
               <div>
                 <dt className="font-bold text-slate-500 mb-0.5">
-                  Seçilən nomenklatura
+                  {d.ocr.selectedSku}
                 </dt>
                 <dd
                   className={`font-mono font-semibold text-sm ${
@@ -387,17 +357,17 @@ export default function OcrComparison() {
                       </span>
                     </>
                   ) : (
-                    <span className="text-rose-600">TAPILMADI</span>
+                    <span className="text-rose-600">{d.ocr.notFound}</span>
                   )}
                 </dd>
                 <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">
-                  {ocr.noteAz}
+                  {e(ocr.noteI18n, ocr.noteAz)}
                 </p>
               </div>
 
               <div className="pt-3 border-t border-slate-200">
                 <dt className="font-bold text-slate-500 mb-0.5">
-                  ERP-ə yazılan miqdar
+                  {d.ocr.erpQty}
                 </dt>
                 <dd
                   className={`font-mono font-semibold text-sm ${
@@ -408,13 +378,13 @@ export default function OcrComparison() {
                   {ocr.sku ? ocr.sku.baseUnit : probe.rawUnit}
                 </dd>
                 <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">
-                  {ocr.blob.noteAz}
+                  {e(ocr.blob.noteI18n, ocr.blob.noteAz)}
                 </p>
               </div>
 
               <div className="pt-3 border-t border-slate-200">
                 <dt className="font-bold text-slate-500 mb-0.5">
-                  ERP-ə yazılan sətir cəmi
+                  {d.ocr.erpLineTotal}
                 </dt>
                 <dd
                   className={`font-mono font-semibold text-sm ${
@@ -424,17 +394,17 @@ export default function OcrComparison() {
                   {num(probe.printedLineTotal)} AZN
                 </dd>
                 <p className="text-[11px] text-slate-500 mt-1.5">
-                  Fakturada nə yazılıbsa, o köçürülür — yoxlanmır.
+                  {d.ocr.ocrTotalNote}
                 </p>
               </div>
 
               <div className="pt-3 border-t border-slate-200">
                 <dt className="font-bold text-slate-500 mb-0.5">
-                  Müqavilə / anbarla üzləşdirmə
+                  {d.ocr.matchRow}
                 </dt>
                 <dd className="inline-flex items-center gap-1.5 font-bold text-slate-600">
                   <X className="w-3.5 h-3.5 text-rose-500" />
-                  Aparılmır
+                  {d.ocr.notPerformed}
                 </dd>
               </div>
             </dl>
@@ -445,14 +415,14 @@ export default function OcrComparison() {
             <div className="flex items-center gap-2 mb-4">
               <BrainCircuit className="w-5 h-5 text-blue-600" />
               <h4 className="text-[0.8125rem] font-semibold text-blue-700">
-                FakturaGuard Deterministik Mühərrik
+                {d.ocr.ourEngine}
               </h4>
             </div>
 
             <dl className="space-y-3 text-xs">
               <div>
                 <dt className="font-bold text-slate-500 mb-0.5">
-                  Seçilən nomenklatura
+                  {d.ocr.selectedSku}
                 </dt>
                 <dd
                   className={`font-mono font-semibold text-sm ${
@@ -474,20 +444,23 @@ export default function OcrComparison() {
                     </>
                   ) : (
                     <span className="text-amber-600">
-                      İMTİNA — mühasib yoxlamasına
+                      {d.ocr.refuses}
                     </span>
                   )}
                 </dd>
                 <p className="text-[11px] text-slate-600 mt-1.5 leading-relaxed">
                   {ours.match
-                    ? ours.match.matchedOn
-                    : "Uyğunluq balı həddən aşağıdır və ya iki nomenklatura bərabər bal toplayıb. Sistem təxmin etmir."}
+                    ? ours.match.matchedOnI18n
+                        .map((m) => e(m, ""))
+                        .filter(Boolean)
+                        .join(" • ") || ours.match.matchedOn
+                    : d.ocr.noMatchNote}
                 </p>
               </div>
 
               <div className="pt-3 border-t border-slate-100">
                 <dt className="font-bold text-slate-500 mb-0.5">
-                  ERP-ə yazılan miqdar
+                  {d.ocr.erpQty}
                 </dt>
                 <dd
                   className={`font-mono font-semibold text-sm ${
@@ -502,14 +475,13 @@ export default function OcrComparison() {
                   )}
                 </dd>
                 <p className="text-[11px] text-slate-600 mt-1.5 leading-relaxed">
-                  {ours.conv.note ||
-                    "Təchizatçı artıq ERP baza vahidində hesab kəsib — çevrilmə tətbiq edilmir."}
+                  {ours.conv.note || d.ocr.alreadyBaseNote}
                 </p>
               </div>
 
               <div className="pt-3 border-t border-slate-100">
                 <dt className="font-bold text-slate-500 mb-0.5">
-                  Yenidən hesablanmış sətir cəmi
+                  {d.ocr.recalculated}
                 </dt>
                 <dd
                   className={`font-mono font-semibold text-sm ${
@@ -521,13 +493,17 @@ export default function OcrComparison() {
                 <p className="text-[11px] mt-1.5 leading-relaxed">
                   {totalDiffers ? (
                     <span className="text-rose-700 font-bold">
-                      Fakturada {num(probe.printedLineTotal)} AZN yazılıb —{" "}
-                      {num(Math.abs(ours.discrepancy))} AZN fərq tutuldu.
+                      {t(d.ocr.discrepancyNote, {
+                        printed: num(probe.printedLineTotal),
+                        diff: num(Math.abs(ours.discrepancy)),
+                      })}
                     </span>
                   ) : (
                     <span className="text-emerald-700 font-semibold">
-                      {probe.rawQuantity} × {num(probe.unitPrice)} = fakturadakı
-                      cəmlə üst-üstə düşür.
+                      {t(d.ocr.matchesNote, {
+                        qty: probe.rawQuantity,
+                        price: num(probe.unitPrice),
+                      })}
                     </span>
                   )}
                 </p>
@@ -535,11 +511,11 @@ export default function OcrComparison() {
 
               <div className="pt-3 border-t border-slate-100">
                 <dt className="font-bold text-slate-500 mb-0.5">
-                  Müqavilə / anbarla üzləşdirmə
+                  {d.ocr.matchRow}
                 </dt>
                 <dd className="inline-flex items-center gap-1.5 font-bold text-emerald-700">
                   <Check className="w-3.5 h-3.5" />
-                  PO + Anbar Qəbul Aktı + ödəniş tarixçəsi
+                  {d.ocr.threeWay}
                 </dd>
               </div>
             </dl>
@@ -553,22 +529,25 @@ export default function OcrComparison() {
               <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
               <div className="text-xs text-amber-950 leading-relaxed">
                 <strong className="block text-sm mb-1">
-                  Bu sətirdə iki alqoritm fərqli nəticə verir:
+                  {d.ocr.disagree}
                 </strong>
                 <ul className="space-y-0.5">
                   {skuDiffers && (
                     <li>
-                      • Nomenklatura: OCR →{" "}
-                      <strong>{ocr.sku?.skuCode ?? "tapılmadı"}</strong>{" "}
+                      • {d.ocr.diffSku}: OCR →{" "}
+                      <strong>
+                        {ocr.sku?.skuCode ?? d.ocr.notFoundShort}
+                      </strong>{" "}
                       <ArrowRight className="inline w-3 h-3" /> FakturaGuard →{" "}
                       <strong>
-                        {ours.match?.sku.skuCode ?? "imtina (insan yoxlaması)"}
+                        {ours.match?.sku.skuCode ?? d.ocr.refusedShort}
                       </strong>
                     </li>
                   )}
                   {qtyDiffers && (
                     <li>
-                      • Miqdar: OCR → <strong>{num(ocr.blob.qty)}</strong>{" "}
+                      • {d.ocr.diffQty}: OCR →{" "}
+                      <strong>{num(ocr.blob.qty)}</strong>{" "}
                       <ArrowRight className="inline w-3 h-3" /> FakturaGuard →{" "}
                       <strong>
                         {num(ours.normalizedQty)} {ours.conv.unit}
@@ -577,11 +556,14 @@ export default function OcrComparison() {
                   )}
                   {totalDiffers && (
                     <li>
-                      • Sətir cəmi: OCR fakturadakı{" "}
-                      <strong>{num(probe.printedLineTotal)} AZN</strong>-i
-                      köçürür{" "}
-                      <ArrowRight className="inline w-3 h-3" /> FakturaGuard{" "}
-                      <strong>{num(ours.calculatedTotal)} AZN</strong> hesablayır
+                      •{" "}
+                      {t(d.ocr.diffTotalOcr, {
+                        printed: num(probe.printedLineTotal),
+                      })}{" "}
+                      <ArrowRight className="inline w-3 h-3" />{" "}
+                      {t(d.ocr.diffTotalOurs, {
+                        calculated: num(ours.calculatedTotal),
+                      })}
                     </li>
                   )}
                 </ul>
@@ -592,11 +574,9 @@ export default function OcrComparison() {
               <Check className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
               <div className="text-xs text-emerald-950 leading-relaxed">
                 <strong className="block text-sm mb-1">
-                  Bu sətirdə hər iki alqoritm eyni nəticəni verir.
+                  {d.ocr.agree}
                 </strong>
-                Sadə, təmiz və düzgün formatlanmış sətirlərdə OCR da işləyir —
-                fərq çətin hallarda, yəni pulun itdiyi yerdə ortaya çıxır.
-                Yuxarıdakı nümunələrdən birini seçin.
+                {d.ocr.agreeBody}
               </div>
             </div>
           )}
@@ -607,17 +587,17 @@ export default function OcrComparison() {
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-200">
           <h3 className="text-base font-semibold text-slate-900">
-            Funksional Müqayisə
+            {d.ocr.comparisonTitle}
           </h3>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+          <table className="w-full min-w-[680px] text-left border-collapse">
             <thead>
               <tr className="bg-slate-100 border-b border-slate-200 text-[0.6875rem] font-semibold text-slate-600">
-                <th className="py-3 px-5 w-56">Ölçü</th>
-                <th className="py-3 px-5">Klassik OCR / Şablon</th>
+                <th className="py-3 px-5 w-56">{d.ocr.dimensionCol}</th>
+                <th className="py-3 px-5">{d.ocr.legacyShort}</th>
                 <th className="py-3 px-5 bg-blue-50 text-blue-800">
-                  FakturaGuard AI
+                  {d.ocr.ourShort}
                 </th>
               </tr>
             </thead>
@@ -625,7 +605,7 @@ export default function OcrComparison() {
               {CAPABILITIES.map((row) => (
                 <tr key={row.dimension} className="hover:bg-slate-50/60 transition">
                   <td className="py-3.5 px-5 font-semibold text-slate-900 align-top">
-                    {row.dimension}
+                    {d.ocr[row.dimension]}
                   </td>
                   <td className="py-3.5 px-5 text-slate-600 align-top">
                     <span className="inline-flex items-start gap-1.5">
@@ -634,13 +614,13 @@ export default function OcrComparison() {
                       ) : (
                         <X className="w-3.5 h-3.5 text-rose-400 mt-0.5 shrink-0" />
                       )}
-                      {row.ocr}
+                      {d.ocr[row.ocr]}
                     </span>
                   </td>
                   <td className="py-3.5 px-5 text-slate-800 font-semibold align-top bg-blue-50/40">
                     <span className="inline-flex items-start gap-1.5">
                       <Check className="w-3.5 h-3.5 text-emerald-600 mt-0.5 shrink-0" />
-                      {row.ours}
+                      {d.ocr[row.ours]}
                     </span>
                   </td>
                 </tr>

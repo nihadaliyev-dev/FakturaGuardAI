@@ -24,6 +24,7 @@ import { MOCK_CATALOG } from "@/lib/catalogSource";
 import type { CatalogItem, CatalogPayload } from "@/lib/catalogSource";
 import { PURCHASE_ORDERS } from "@/data/mockErpDb";
 import type { AuditResult } from "@/types/invoice";
+import { useI18n } from "@/lib/i18n/I18nProvider";
 
 let rowSeq = 0;
 const nextRowId = () => `row-${++rowSeq}`;
@@ -67,10 +68,10 @@ const SEVERITY_STYLE: Record<
 };
 
 export default function DocumentComposer() {
+  const { d, t, e } = useI18n();
   const [catalog, setCatalog] = useState<CatalogItem[]>(MOCK_CATALOG);
-  const [catalogLabel, setCatalogLabel] = useState(
-    "Daxili ERP kataloqu (demo zavod bazası)"
-  );
+  // null = nothing live was loaded, so the label follows the viewer's language.
+  const [catalogLabel, setCatalogLabel] = useState<string | null>(null);
   const [catalogWarning, setCatalogWarning] = useState<string | null>(null);
 
   const [draft, setDraft] = useState<DraftDocument>(() => {
@@ -188,12 +189,10 @@ export default function DocumentComposer() {
         <div className="bg-navy-900 chassis-grid px-5 py-4 flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <h2 className="text-[1.0625rem] font-semibold text-white tracking-[-0.01em]">
-              Sənəd qurucusu
+              {d.composer.title}
             </h2>
             <p className="text-[0.75rem] text-slate-400 mt-1.5 leading-relaxed max-w-[62ch]">
-              Mühasib faktura yazmır — malı kataloqdan seçir, qiymət müqavilədən
-              özü gəlir, bütün cəmlər hesablanır. Səhv sonradan tutulmur, heç
-              yaranmır.
+              {d.composer.intro}
             </p>
           </div>
 
@@ -201,10 +200,10 @@ export default function DocumentComposer() {
             <Database className="w-3.5 h-3.5 text-blue-300 shrink-0" />
             <div className="min-w-0">
               <div className="text-[0.625rem] text-slate-400 leading-none">
-                Kataloq mənbəyi
+                {d.composer.catalogSource}
               </div>
               <div className="font-mono text-[0.6875rem] text-white mt-1 leading-none truncate max-w-[22rem]">
-                {catalogLabel}
+                {catalogLabel ?? d.composer.catalogMock}
               </div>
             </div>
           </div>
@@ -219,7 +218,9 @@ export default function DocumentComposer() {
         {/* Document header fields */}
         <div className="px-5 py-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <label className="block">
-            <span className="text-[0.6875rem] text-slate-500">Sənəd №</span>
+            <span className="text-[0.6875rem] text-slate-500">
+              {d.composer.docNumber}
+            </span>
             <input
               value={draft.documentNumber}
               onChange={(e) =>
@@ -230,7 +231,9 @@ export default function DocumentComposer() {
           </label>
 
           <label className="block">
-            <span className="text-[0.6875rem] text-slate-500">Tarix</span>
+            <span className="text-[0.6875rem] text-slate-500">
+              {d.composer.dateLabel}
+            </span>
             <input
               type="date"
               value={draft.documentDate}
@@ -243,7 +246,7 @@ export default function DocumentComposer() {
 
           <label className="block">
             <span className="text-[0.6875rem] text-slate-500">
-              Satınalma Sifarişi (PO)
+              {d.common.poShort}
             </span>
             <select
               value={draft.poNumber}
@@ -259,13 +262,15 @@ export default function DocumentComposer() {
           </label>
 
           <div>
-            <span className="text-[0.6875rem] text-slate-500">Təchizatçı</span>
+            <span className="text-[0.6875rem] text-slate-500">
+              {d.common.supplier}
+            </span>
             <div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
               <div className="text-[0.8125rem] text-slate-900 truncate">
                 {draft.supplierName}
               </div>
               <div className="font-mono text-[0.6875rem] text-slate-500 mt-0.5">
-                VÖEN {draft.supplierVoen} · {draft.currency}
+                {d.common.taxIdLabel} {draft.supplierVoen} · {draft.currency}
               </div>
             </div>
           </div>
@@ -277,7 +282,7 @@ export default function DocumentComposer() {
       <section className="rounded-2xl border border-slate-200 bg-white">
         <div className="px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <h3 className="text-[0.875rem] font-semibold text-slate-900">
-            Sənəd sətirləri
+            {d.composer.linesTitle}
           </h3>
           <div className="flex items-center gap-2">
             <button
@@ -286,7 +291,7 @@ export default function DocumentComposer() {
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-[0.75rem] font-medium text-indigo-900 transition-colors"
             >
               <Wand2 className="w-3.5 h-3.5" />
-              Müqavilədən doldur
+              {d.composer.fillFromContract}
             </button>
             <button
               type="button"
@@ -296,7 +301,7 @@ export default function DocumentComposer() {
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-[0.75rem] font-medium transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
-              Sətir əlavə et
+              {d.composer.addLine}
             </button>
           </div>
         </div>
@@ -323,8 +328,7 @@ export default function DocumentComposer() {
 
           {evaluation.lines.length === 0 && (
             <p className="px-5 py-10 text-center text-[0.8125rem] text-slate-500">
-              Sətir yoxdur. &ldquo;Müqavilədən doldur&rdquo; düyməsi aktiv
-              sifarişin bütün mövqelərini gətirir.
+              {d.composer.emptyLines}
             </p>
           )}
         </div>
@@ -347,16 +351,20 @@ export default function DocumentComposer() {
             )}
             <h3 className="text-[0.875rem] font-semibold text-slate-900">
               {evaluation.status === "GREEN"
-                ? "Sənəd təmizdir — buraxıla bilər"
+                ? d.composer.cleanDoc
                 : evaluation.status === "YELLOW"
-                  ? `${evaluation.warningCount} xəbərdarlıq — baxılması tövsiyə olunur`
-                  : `${evaluation.blockingCount} blok — sənəd bu halda yaradıla bilməz`}
+                  ? t(d.composer.warningCount, {
+                      count: evaluation.warningCount,
+                    })
+                  : t(d.composer.blockingCount, {
+                      count: evaluation.blockingCount,
+                    })}
             </h3>
           </div>
 
           {evaluation.guards.length === 0 ? (
             <p className="text-[0.8125rem] text-slate-600 mt-3">
-              Heç bir uyğunsuzluq yoxdur.
+              {d.composer.noIssues}
             </p>
           ) : (
             <ul className="mt-3 space-y-2">
@@ -371,7 +379,7 @@ export default function DocumentComposer() {
                     <Icon className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                     <div className="min-w-0 flex-1">
                       <span className="text-[0.75rem] leading-relaxed">
-                        {g.messageAz}
+                        {e(g.messageI18n, g.messageAz)}
                       </span>
                       <span
                         className={`ml-2 inline-block font-mono text-[0.5625rem] px-1.5 py-px rounded-sm align-middle ${style.chip}`}
@@ -385,7 +393,11 @@ export default function DocumentComposer() {
                         onClick={() => applyFix(g.lineId as string, g)}
                         className="shrink-0 px-2.5 py-1 rounded border border-current/30 bg-white/70 hover:bg-white text-[0.6875rem] font-medium transition-colors"
                       >
-                        {g.fix.labelAz}
+                        {g.fix.labelKey
+                          ? ((
+                              d.guard as unknown as Record<string, string>
+                            )[g.fix.labelKey] ?? g.fix.labelAz)
+                          : g.fix.labelAz}
                       </button>
                     )}
                   </li>
@@ -396,11 +408,9 @@ export default function DocumentComposer() {
 
           {evaluation.preventedOverpaymentAzn > 0 && (
             <p className="mt-3 text-[0.75rem] text-rose-900">
-              Bu sətirlər bu halda buraxılsaydı, artıq ödəniş{" "}
-              <strong className="font-mono font-semibold">
-                {money(evaluation.preventedOverpaymentAzn)} AZN
-              </strong>{" "}
-              olardı.
+              {t(d.composer.preventedNote, {
+                amount: money(evaluation.preventedOverpaymentAzn),
+              })}
             </p>
           )}
         </div>
@@ -409,19 +419,21 @@ export default function DocumentComposer() {
         <div className="rounded-2xl border border-slate-200 bg-white p-5 h-fit">
           <div className="flex items-center gap-1.5 text-[0.6875rem] text-slate-500">
             <Lock className="w-3 h-3" />
-            Hesablanır — əl ilə yazılmır
+            {d.composer.computedNote}
           </div>
 
           <dl className="mt-3 space-y-2.5">
             <div className="flex items-baseline justify-between gap-3">
-              <dt className="text-[0.75rem] text-slate-600">Cəmi (ƏDV-siz)</dt>
+              <dt className="text-[0.75rem] text-slate-600">
+                {d.common.subtotal}
+              </dt>
               <dd className="font-mono text-[0.875rem] text-slate-900">
                 {money(evaluation.subtotal)}
               </dd>
             </div>
             <div className="flex items-baseline justify-between gap-3">
               <dt className="text-[0.75rem] text-slate-600">
-                ƏDV {draft.vatRate}%
+                {d.common.vat} {draft.vatRate}%
               </dt>
               <dd className="font-mono text-[0.875rem] text-slate-900">
                 {money(evaluation.vatAmount)}
@@ -429,7 +441,7 @@ export default function DocumentComposer() {
             </div>
             <div className="flex items-baseline justify-between gap-3 pt-2.5 border-t border-slate-200">
               <dt className="text-[0.8125rem] font-medium text-slate-900">
-                Yekun
+                {d.composer.grandTotal}
               </dt>
               <dd className="font-mono text-[1.125rem] font-semibold text-slate-900">
                 {money(evaluation.grandTotal)}
@@ -447,12 +459,11 @@ export default function DocumentComposer() {
             className="mt-4 w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-[0.75rem] font-medium transition-colors"
           >
             <FileCheck2 className="w-3.5 h-3.5" />
-            Audit mühərriki ilə yoxla
+            {d.composer.runAudit}
           </button>
 
           <p className="mt-2.5 text-[0.6875rem] text-slate-500 leading-relaxed">
-            Eyni mühərrik: təchizatçı fakturasını yoxlayan `runDeterministicAudit`
-            burada öz sənədimizi yoxlayır.
+            {d.composer.sameEngineNote}
           </p>
 
           {auditVerdict && (
@@ -466,12 +477,18 @@ export default function DocumentComposer() {
               }`}
             >
               <div className="text-[0.75rem] font-semibold text-slate-900">
-                {auditVerdict.statusLabelAz}
+                {e(
+                  auditVerdict.statusI18n?.label,
+                  auditVerdict.statusLabelAz
+                )}
               </div>
               <div className="font-mono text-[0.6875rem] text-slate-600 mt-1">
-                Təsdiqlənən{" "}
-                {money(auditVerdict.mathSummary.approvedPayableGrossAzn)} AZN ·
-                bloklanan {money(auditVerdict.totalLeakageWithVatAzn)} AZN
+                {t(d.composer.verdictAmounts, {
+                  approved: money(
+                    auditVerdict.mathSummary.approvedPayableGrossAzn
+                  ),
+                  blocked: money(auditVerdict.totalLeakageWithVatAzn),
+                })}
               </div>
             </div>
           )}
@@ -503,6 +520,7 @@ function LineRow({
   onSelectSku,
   onRemove,
 }: LineRowProps) {
+  const { d, t, e: tr } = useI18n();
   const { line } = evaluated;
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -573,7 +591,7 @@ function LineRow({
                   }}
                   className="mt-1 text-[0.625rem] text-slate-500 hover:text-slate-800 underline underline-offset-2"
                 >
-                  dəyiş
+                  {d.composer.change}
                 </button>
               </div>
             ) : (
@@ -587,8 +605,8 @@ function LineRow({
                       setOpen(true);
                     }}
                     onFocus={() => setOpen(true)}
-                    placeholder="Mal axtar — AZ və ya RU adı, SKU kodu…"
-                    aria-label={`Sətir ${index} üçün mal axtarışı`}
+                    placeholder={d.composer.searchPlaceholder}
+                    aria-label={t(d.composer.a11ySearch, { index })}
                     className="w-full rounded-lg border border-slate-300 pl-8 pr-3 py-2 text-[0.8125rem] focus:border-blue-500 outline-none"
                   />
                 </div>
@@ -617,7 +635,13 @@ function LineRow({
                           </span>
                         </div>
                         <div className="text-[0.6875rem] text-indigo-900 mt-0.5 leading-snug">
-                          Audit mühərriki bunu təklif edir: {auto.reasonAz}
+                          {d.composer.autoSuggests}:{" "}
+                          {auto.reasonI18n.length
+                            ? auto.reasonI18n
+                                .map((m) => tr(m, ""))
+                                .filter(Boolean)
+                                .join(" • ")
+                            : auto.reasonAz}
                         </div>
                       </button>
                     )}
@@ -654,7 +678,7 @@ function LineRow({
           {/* Quantity */}
           <label className="block">
             <span className="lg:sr-only text-[0.625rem] text-slate-500">
-              Miqdar
+              {d.common.quantity}
             </span>
             <input
               type="number"
@@ -664,7 +688,7 @@ function LineRow({
               onChange={(e) =>
                 onPatch({ rawQuantity: Number(e.target.value) || 0 })
               }
-              aria-label={`Sətir ${index} miqdarı`}
+              aria-label={t(d.composer.a11yQty, { index })}
               className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-[0.8125rem] font-mono text-right focus:border-blue-500 outline-none"
             />
           </label>
@@ -672,13 +696,13 @@ function LineRow({
           {/* Unit */}
           <label className="block">
             <span className="lg:sr-only text-[0.625rem] text-slate-500">
-              Vahid
+              {d.common.unitShort}
             </span>
             <input
               value={line.rawUnit}
               onChange={(e) => onPatch({ rawUnit: e.target.value })}
-              placeholder="vahid"
-              aria-label={`Sətir ${index} ölçü vahidi`}
+              placeholder={d.composer.unitPlaceholder}
+              aria-label={t(d.composer.a11yUnit, { index })}
               className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-[0.8125rem] font-mono focus:border-blue-500 outline-none"
             />
           </label>
@@ -686,7 +710,7 @@ function LineRow({
           {/* Unit price */}
           <label className="block">
             <span className="lg:sr-only text-[0.625rem] text-slate-500">
-              Qiymət
+              {d.common.price}
             </span>
             <input
               type="number"
@@ -696,7 +720,7 @@ function LineRow({
               onChange={(e) =>
                 onPatch({ unitPrice: Number(e.target.value) || 0 })
               }
-              aria-label={`Sətir ${index} vahid qiyməti`}
+              aria-label={t(d.composer.a11yPrice, { index })}
               className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-[0.8125rem] font-mono text-right focus:border-blue-500 outline-none"
             />
           </label>
@@ -704,7 +728,7 @@ function LineRow({
           {/* Line total — computed */}
           <div className="flex flex-col justify-center lg:items-end">
             <span className="lg:sr-only text-[0.625rem] text-slate-500">
-              Sətir cəmi
+              {d.common.lineTotal}
             </span>
             <span className="font-mono text-[0.875rem] font-medium text-slate-900">
               {money(evaluated.lineTotal)}
@@ -718,7 +742,7 @@ function LineRow({
         <button
           type="button"
           onClick={onRemove}
-          aria-label={`Sətir ${index} sil`}
+          aria-label={t(d.composer.a11yRemove, { index })}
           className="p-2 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors shrink-0"
         >
           <Trash2 className="w-3.5 h-3.5" />
@@ -736,18 +760,20 @@ function LineRow({
           )}
           {evaluated.contractedUnitPrice !== null && (
             <span>
-              müqavilə {money(evaluated.contractedUnitPrice)}{" "}
+              {d.composer.evidenceContract} {money(evaluated.contractedUnitPrice)}{" "}
               {currency}/{evaluated.normalizedUnit}
             </span>
           )}
           {evaluated.poOrderedQty !== null && (
             <span>
-              sifariş {evaluated.poOrderedQty} {evaluated.normalizedUnit}
+              {d.composer.evidenceOrder} {evaluated.poOrderedQty}{" "}
+              {evaluated.normalizedUnit}
             </span>
           )}
           {evaluated.grnReceivedQty !== null && (
             <span>
-              anbar {evaluated.grnReceivedQty} {evaluated.normalizedUnit}
+              {d.composer.evidenceWarehouse} {evaluated.grnReceivedQty}{" "}
+              {evaluated.normalizedUnit}
             </span>
           )}
         </div>

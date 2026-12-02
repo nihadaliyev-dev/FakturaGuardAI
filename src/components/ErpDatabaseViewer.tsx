@@ -17,10 +17,12 @@ import {
   PURCHASE_ORDERS,
   WAREHOUSE_GRNS,
 } from "@/data/mockErpDb";
+import { useI18n } from "@/lib/i18n/I18nProvider";
 
 type DbSubTab = "pos" | "grns" | "skus" | "history";
 
 export default function ErpDatabaseViewer() {
+  const { d, intlTag } = useI18n();
   const [subTab, setSubTab] = useState<DbSubTab>("pos");
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -42,19 +44,17 @@ export default function ErpDatabaseViewer() {
         <div className="flex flex-wrap items-start justify-between gap-5">
           <div className="max-w-2xl">
             <h1 className="text-[1.375rem] font-semibold text-white tracking-[-0.015em]">
-              Zavodun öz bazası — agentin tutuşdurduğu hər şey açıqdır
+              {d.erpDb.title}
             </h1>
             <p className="text-[0.8125rem] text-slate-400 mt-2 leading-relaxed">
-              Hər qərar bu dörd mənbəyə əsaslanır: aktiv satınalma sifarişləri,
-              anbardarın imzaladığı qəbul aktları, sənaye nomenklatura kataloqu
-              və artıq ödənilmiş fakturalar reyestri.
+              {d.erpDb.intro}
             </p>
           </div>
 
           <div className="shrink-0">
             <div className="flex items-center gap-1.5 text-[0.6875rem] text-slate-500">
               <Landmark className="w-3.5 h-3.5" />
-              Mərkəzi Bankın məzənnəsi
+              {d.erpDb.cbarRates}
             </div>
             <div className="mt-2 flex items-center gap-4 font-mono text-[0.8125rem] text-white">
               <span>
@@ -88,25 +88,25 @@ export default function ErpDatabaseViewer() {
               {
                 id: "pos",
                 icon: FileSpreadsheet,
-                label: "Satınalma sifarişləri",
+                label: d.erpDb.tabPo,
                 count: PURCHASE_ORDERS.length,
               },
               {
                 id: "grns",
                 icon: PackageCheck,
-                label: "Anbar qəbul aktları",
+                label: d.erpDb.tabGrn,
                 count: WAREHOUSE_GRNS.length,
               },
               {
                 id: "skus",
                 icon: Tags,
-                label: "SKU kataloqu",
+                label: d.erpDb.tabSkus,
                 count: ERP_SKUS.length,
               },
               {
                 id: "history",
                 icon: History,
-                label: "Ödənilmiş fakturalar",
+                label: d.erpDb.tabPaid,
                 count: HISTORICAL_INVOICES.length,
               },
             ] as const
@@ -144,8 +144,8 @@ export default function ErpDatabaseViewer() {
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 -mt-1" />
             <input
               type="text"
-              placeholder="SKU kodu və ya AZ/RU/EN ad"
-              aria-label="Kataloqda axtar"
+              placeholder={d.erpDb.searchPlaceholder}
+              aria-label={d.erpDb.searchAria}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-8 pr-3 py-1.5 rounded border border-slate-300 bg-white text-[0.75rem] text-slate-900 focus:border-blue-600 focus:outline-none w-64"
@@ -162,7 +162,7 @@ export default function ErpDatabaseViewer() {
               key={po.poNumber}
               className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden"
             >
-              <div className="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
+              <div className="bg-slate-900 text-white px-5 py-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="font-mono text-base font-semibold text-blue-300">
@@ -175,19 +175,25 @@ export default function ErpDatabaseViewer() {
                   <p className="text-sm font-bold mt-0.5">{po.supplierName}</p>
                 </div>
                 <div className="text-right font-mono text-xs text-slate-300">
-                  <div>VÖEN: {po.supplierVoen}</div>
-                  <div>Valyuta: {po.currency}</div>
+                  <div>
+                    {d.common.taxIdLabel}: {po.supplierVoen}
+                  </div>
+                  <div>
+                    {d.erpDb.currencyLabel}: {po.currency}
+                  </div>
                 </div>
               </div>
 
-              <div className="p-4">
-                <table className="w-full text-left text-xs">
+              <div className="p-4 overflow-x-auto">
+                <table className="w-full min-w-[420px] text-left text-xs">
                   <thead>
                     <tr className="border-b border-slate-200 text-[0.6875rem] text-slate-500 font-semibold">
                       <th className="pb-2">SKU</th>
-                      <th className="pb-2">Nomenklatura</th>
-                      <th className="pb-2 text-right">Sifariş</th>
-                      <th className="pb-2 text-right">Müqavilə Qiyməti</th>
+                      <th className="pb-2">{d.erpDb.colItem}</th>
+                      <th className="pb-2 text-right">{d.erpDb.order}</th>
+                      <th className="pb-2 text-right">
+                        {d.erpDb.colContractPrice}
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -200,7 +206,7 @@ export default function ErpDatabaseViewer() {
                           {item.erpName}
                         </td>
                         <td className="py-2.5 text-right font-mono text-slate-700">
-                          {item.orderedQty.toLocaleString("en-US")} {item.unit}
+                          {item.orderedQty.toLocaleString(intlTag)} {item.unit}
                         </td>
                         <td className="py-2.5 text-right font-mono font-semibold text-emerald-700">
                           {item.contractedUnitPrice.toFixed(2)} {po.currency}/
@@ -223,18 +229,18 @@ export default function ErpDatabaseViewer() {
               key={grn.grnNumber}
               className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden"
             >
-              <div className="bg-slate-800 text-white px-5 py-4 flex items-center justify-between">
+              <div className="bg-slate-800 text-white px-5 py-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="font-mono text-base font-semibold text-emerald-300">
                       {grn.grnNumber}
                     </span>
                     <span className="text-xs font-mono bg-white/10 px-2 py-0.5 rounded">
-                      Əsas: {grn.poNumber}
+                      {d.erpDb.basedOn}: {grn.poNumber}
                     </span>
                   </div>
                   <p className="text-xs text-slate-300 mt-1">
-                    Təsdiqlədi: <strong>{grn.warehouseManager}</strong>
+                    {d.erpDb.approvedBy} <strong>{grn.warehouseManager}</strong>
                   </p>
                 </div>
                 <div className="text-right text-xs font-mono text-slate-300">
@@ -254,7 +260,7 @@ export default function ErpDatabaseViewer() {
                           : "bg-slate-50 border-slate-200"
                       }`}
                     >
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                         <span className="font-bold text-slate-900">
                           <span className="font-mono text-blue-700 mr-1.5">
                             {item.skuCode}
@@ -262,7 +268,7 @@ export default function ErpDatabaseViewer() {
                           {item.erpName}
                         </span>
                         <span className="font-mono font-semibold">
-                          Qəbul:{" "}
+                          {d.erpDb.received}:{" "}
                           <strong
                             className={
                               hasShortage
@@ -270,11 +276,11 @@ export default function ErpDatabaseViewer() {
                                 : "text-emerald-700"
                             }
                           >
-                            {item.receivedQty.toLocaleString("en-US")}{" "}
+                            {item.receivedQty.toLocaleString(intlTag)}{" "}
                             {item.unit}
                           </strong>{" "}
                           <span className="text-slate-400">
-                            / {item.orderedQty.toLocaleString("en-US")}
+                            / {item.orderedQty.toLocaleString(intlTag)}
                           </span>
                         </span>
                       </div>
@@ -302,15 +308,15 @@ export default function ErpDatabaseViewer() {
       {subTab === "skus" && (
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full min-w-[760px] text-left border-collapse">
               <thead>
                 <tr className="bg-slate-100 border-b border-slate-200 text-[0.6875rem] font-semibold text-slate-600">
-                  <th className="py-3.5 px-4">SKU Kodu</th>
-                  <th className="py-3.5 px-4">ERP Nomenklatura Adı</th>
-                  <th className="py-3.5 px-4">Baza Vahidi</th>
-                  <th className="py-3.5 px-4">Mühasibat Hesabı</th>
-                  <th className="py-3.5 px-4">Çevrilmə Qaydaları</th>
-                  <th className="py-3.5 px-4">Çoxdilli Sinonimlər (AZ/RU/EN)</th>
+                  <th className="py-3.5 px-4">{d.erpDb.colSku}</th>
+                  <th className="py-3.5 px-4">{d.erpDb.colErpName}</th>
+                  <th className="py-3.5 px-4">{d.erpDb.colBaseUnit}</th>
+                  <th className="py-3.5 px-4">{d.erpDb.colGl}</th>
+                  <th className="py-3.5 px-4">{d.erpDb.colConversions}</th>
+                  <th className="py-3.5 px-4">{d.erpDb.colAliases}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 text-xs">
@@ -339,7 +345,9 @@ export default function ErpDatabaseViewer() {
                           </span>
                         ))
                       ) : (
-                        <span className="text-slate-400">1:1 Standart</span>
+                        <span className="text-slate-400">
+                          {d.erpDb.standardConversion}
+                        </span>
                       )}
                     </td>
                     <td className="py-3.5 px-4 text-slate-500 max-w-xs truncate">
@@ -356,16 +364,18 @@ export default function ErpDatabaseViewer() {
       {subTab === "history" && (
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full min-w-[760px] text-left border-collapse">
               <thead>
                 <tr className="bg-slate-100 border-b border-slate-200 text-[0.6875rem] font-semibold text-slate-600">
-                  <th className="py-3.5 px-4">Faktura №</th>
-                  <th className="py-3.5 px-4">Təchizatçı</th>
-                  <th className="py-3.5 px-4">VÖEN</th>
-                  <th className="py-3.5 px-4">Əsas PO</th>
-                  <th className="py-3.5 px-4">Ödəniş Tarixi</th>
-                  <th className="py-3.5 px-4">1C Sənəd №</th>
-                  <th className="py-3.5 px-4 text-right">Ödənilmiş Məbləğ</th>
+                  <th className="py-3.5 px-4">{d.erpDb.colInvoiceNo}</th>
+                  <th className="py-3.5 px-4">{d.common.supplier}</th>
+                  <th className="py-3.5 px-4">{d.common.taxIdLabel}</th>
+                  <th className="py-3.5 px-4">{d.erpDb.colBasePo}</th>
+                  <th className="py-3.5 px-4">{d.erpDb.colPaidDate}</th>
+                  <th className="py-3.5 px-4">{d.erpDb.colErpDoc}</th>
+                  <th className="py-3.5 px-4 text-right">
+                    {d.erpDb.colPaidAmount}
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 text-xs">
@@ -390,7 +400,7 @@ export default function ErpDatabaseViewer() {
                       {h.erpDocNumber}
                     </td>
                     <td className="py-3.5 px-4 text-right font-mono font-semibold text-slate-900">
-                      {h.totalAmountAzn.toLocaleString("en-US", {
+                      {h.totalAmountAzn.toLocaleString(intlTag, {
                         minimumFractionDigits: 2,
                       })}{" "}
                       AZN

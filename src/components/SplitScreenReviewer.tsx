@@ -20,6 +20,7 @@ import { ERP_SKUS } from "@/data/mockErpDb";
 import CountUpAzn from "@/components/CountUpAzn";
 import type { AuditResult, ExtractedInvoice } from "@/types/invoice";
 import AuditAlertPanel from "./AuditAlertPanel";
+import { useI18n } from "@/lib/i18n/I18nProvider";
 
 interface SplitScreenReviewerProps {
   auditResult: AuditResult;
@@ -44,6 +45,7 @@ export default function SplitScreenReviewer({
   onOpenExport,
   onNewUpload,
 }: SplitScreenReviewerProps) {
+  const { d, t, e, intlTag } = useI18n();
   const [selectedLine, setSelectedLine] = useState<number | null>(null);
   const [leftViewMode, setLeftViewMode] = useState<"structured" | "raw">(
     uploadedPreviewUrl && !uploadedMimeType?.includes("pdf")
@@ -232,7 +234,7 @@ export default function SplitScreenReviewer({
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-800 transition"
           >
             <Upload className="w-4 h-4 text-blue-600" />
-            Yeni Faktura Seç
+            {d.reviewer.newInvoice}
           </button>
 
           {isModified && (
@@ -242,13 +244,13 @@ export default function SplitScreenReviewer({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-xs font-bold text-amber-900 transition"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              İlkin Fakturaya Qaytar
+              {d.reviewer.resetInvoice}
             </button>
           )}
 
           {invoice.extractionEngine && (
             <span className="hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 pl-2 border-l border-slate-200">
-              Mənbə:{" "}
+              {d.reviewer.sourceLabel}:{" "}
               <strong className="text-slate-800">
                 {invoice.extractionEngine}
               </strong>
@@ -262,11 +264,11 @@ export default function SplitScreenReviewer({
               <button
                 type="button"
                 onClick={handleAutoAlignToPoAndGrn}
-                title="Qiymət və miqdarı PO müqaviləsi və Anbar Qəbul Aktına uyğunlaşdırıb yenidən yoxlayır"
+                title={d.reviewer.matchToPoHint}
                 className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 hover:border-slate-400 text-[0.75rem] font-medium text-slate-800 transition-colors"
               >
                 <Wand2 className="w-4 h-4 text-blue-600 shrink-0" />
-                PO & Anbara Uyğunlaşdır (Simulyasiya)
+                {d.reviewer.matchToPo}
               </button>
 
               <button
@@ -275,7 +277,7 @@ export default function SplitScreenReviewer({
                 className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[0.75rem] font-medium transition-colors"
               >
                 <MailWarning className="w-4 h-4" />
-                Təchizatçıya Etiraz Məktubu Yarat
+                {d.reviewer.createDispute}
               </button>
             </>
           )}
@@ -286,15 +288,17 @@ export default function SplitScreenReviewer({
               onClick={handleApproveYellowLines}
               title={
                 unmappedLineCount > 0
-                  ? `${unmappedLineCount} sətirdə ERP SKU seçilməyib — cədvəldən seçin`
-                  : "Aşağı əminlikli oxunuşları təsdiqləyir"
+                  ? t(d.reviewer.unmappedWarning, { count: unmappedLineCount })
+                  : d.reviewer.confirmReadingHint
               }
               className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[0.75rem] font-medium transition-colors"
             >
               <UserCheck className="w-4 h-4" />
               {unmappedLineCount > 0
-                ? `Oxunuşu Təsdiqlə (${unmappedLineCount} sətirdə SKU seçilməlidir)`
-                : "Mühasib Kimi Təsdiqlə (1-Klik)"}
+                ? t(d.reviewer.confirmReadingBlocked, {
+                    count: unmappedLineCount,
+                  })
+                : d.reviewer.approveAsAccountant}
             </button>
           )}
 
@@ -308,7 +312,7 @@ export default function SplitScreenReviewer({
             }
           >
             <FileOutput className="w-4 h-4" />
-            1C / SAP / Excel Eksport
+            {d.reviewer.exportButton}
           </button>
         </div>
       </div>
@@ -317,11 +321,11 @@ export default function SplitScreenReviewer({
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         {/* LEFT PANEL (40%): Original Invoice Document Preview with Visual Anomaly Highlights */}
         <div className="xl:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden xl:sticky xl:top-24">
-          <div className="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
+          <div className="bg-slate-900 text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <div className="flex items-center gap-2">
               <Eye className="w-4 h-4 text-blue-400" />
               <span className="text-[0.8125rem] font-semibold">
-                Orijinal Təchizatçı Sənədi (e-Qaimə / İnvoys)
+                {d.reviewer.originalDoc}
               </span>
             </div>
 
@@ -336,7 +340,7 @@ export default function SplitScreenReviewer({
                       : "text-slate-300"
                   }`}
                 >
-                  Şəkil
+                  {d.reviewer.imageTab}
                 </button>
                 <button
                   type="button"
@@ -347,7 +351,7 @@ export default function SplitScreenReviewer({
                       : "text-slate-300"
                   }`}
                 >
-                  İnteraktiv
+                  {d.reviewer.interactive}
                 </button>
               </div>
             )}
@@ -360,7 +364,7 @@ export default function SplitScreenReviewer({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={uploadedPreviewUrl}
-                alt="Yüklənmiş faktura sənədi"
+                alt={d.reviewer.uploadedDoc}
                 className="w-full h-auto rounded-lg border border-slate-300 shadow-sm bg-white"
               />
             </div>
@@ -379,22 +383,23 @@ export default function SplitScreenReviewer({
                   }`}
                 >
                   {status === "RED"
-                    ? "ÖDƏNİŞ BLOKLANDI"
+                    ? d.reviewer.verdictBlocked
                     : status === "GREEN"
-                    ? "ERP TƏSDİQLƏNDİ"
-                    : "YOXLAMA GÖZLƏYİR"}
+                    ? d.reviewer.verdictApproved
+                    : d.reviewer.verdictReview}
                 </div>
 
                 {/* Document Title */}
                 <div className="border-b-2 border-slate-800 pb-3.5 pr-36">
                   <div className="font-mono text-[0.6875rem] font-medium text-blue-700">
-                    Azərbaycan Respublikası • Elektron Qaimə-Faktura
+                    {d.reviewer.eInvoiceNote}
                   </div>
                   <h3 className="text-lg font-semibold text-slate-900 mt-0.5 font-mono">
                     № {invoice.invoiceNumber}
                   </h3>
                   <p className="text-xs text-slate-500 font-mono">
-                    Tarix: {invoice.invoiceDate} • Valyuta: {invoice.currency}
+                    {d.reviewer.dateLabel}: {invoice.invoiceDate} •{" "}
+                    {d.reviewer.currencyLabel}: {invoice.currency}
                   </p>
                 </div>
 
@@ -402,19 +407,19 @@ export default function SplitScreenReviewer({
                 <div className="grid grid-cols-2 gap-3 py-3.5 border-b border-slate-200 text-xs">
                   <div className="bg-slate-50 rounded-lg p-2.5 border border-slate-200">
                     <div className="font-mono text-[0.625rem] font-medium text-slate-400">
-                      Təchizatçı (Satıcı)
+                      {d.reviewer.supplierSeller}
                     </div>
                     <div className="font-semibold text-slate-900 mt-0.5">
                       {invoice.supplierName}
                     </div>
                     <div className="font-mono text-slate-600 mt-0.5">
-                      VÖEN: {invoice.supplierVoen}
+                      {d.common.taxIdLabel}: {invoice.supplierVoen}
                     </div>
                   </div>
 
                   <div className="bg-slate-50 rounded-lg p-2.5 border border-slate-200">
                     <div className="font-mono text-[0.625rem] font-medium text-slate-400">
-                      Alıcı & Əsas Sənədlər
+                      {d.reviewer.buyerAndDocs}
                     </div>
                     <div className="font-semibold text-slate-900 mt-0.5">
                       AzərSənaye İstehsalat MMC
@@ -430,11 +435,13 @@ export default function SplitScreenReviewer({
 
                 {/* Document Line Items with Visual Highlight Badges */}
                 <div className="mt-3.5 space-y-2">
-                  <div className="grid grid-cols-12 text-[0.6875rem] font-medium text-slate-500 px-2.5 pb-1 border-b border-slate-200">
-                    <div className="col-span-6">Malın adı (Orijinal)</div>
-                    <div className="col-span-2 text-right">Miqdar</div>
-                    <div className="col-span-2 text-right">Qiymət</div>
-                    <div className="col-span-2 text-right">Cəmi</div>
+                  {/* Column headers only make sense once the row is one line;
+                      below sm the line stacks and labels would outweigh data. */}
+                  <div className="hidden sm:grid grid-cols-12 text-[0.6875rem] font-medium text-slate-500 px-2.5 pb-1 border-b border-slate-200">
+                    <div className="col-span-6">{d.reviewer.colOriginalName}</div>
+                    <div className="col-span-2 text-right">{d.common.quantity}</div>
+                    <div className="col-span-2 text-right">{d.common.price}</div>
+                    <div className="col-span-2 text-right">{d.common.total}</div>
                   </div>
 
                   {auditedLines.map((line) => {
@@ -457,20 +464,20 @@ export default function SplitScreenReviewer({
                             : "bg-white border-slate-200 hover:bg-slate-50"
                         }`}
                       >
-                        <div className="grid grid-cols-12 items-center gap-1">
-                          <div className="col-span-6 font-bold text-slate-900 pr-1 leading-snug">
+                        <div className="grid grid-cols-3 sm:grid-cols-12 items-center gap-x-1 gap-y-1">
+                          <div className="col-span-3 sm:col-span-6 font-bold text-slate-900 pr-1 leading-snug">
                             <span className="text-slate-400 font-mono mr-1">
                               {line.lineNumber}.
                             </span>
                             {line.rawDescription}
                           </div>
-                          <div className="col-span-2 text-right font-mono text-slate-700">
+                          <div className="col-span-1 sm:col-span-2 text-left sm:text-right font-mono text-slate-700">
                             {line.rawQuantity} {line.rawUnit}
                           </div>
-                          <div className="col-span-2 text-right font-mono text-slate-700">
+                          <div className="col-span-1 sm:col-span-2 text-center sm:text-right font-mono text-slate-700">
                             {line.unitPrice.toFixed(2)}
                           </div>
-                          <div className="col-span-2 text-right font-mono font-bold text-slate-900">
+                          <div className="col-span-1 sm:col-span-2 text-right font-mono font-bold text-slate-900">
                             {line.lineTotal.toFixed(2)}
                           </div>
                         </div>
@@ -479,8 +486,8 @@ export default function SplitScreenReviewer({
                         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                           {line.priceOverchargeAzn > 0 && (
                             <span className="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-semibold tracking-wide">
-                              QİYMƏT AŞIMI: +
-                              {line.priceOverchargeAzn.toLocaleString("en-US", {
+                              {d.reviewer.badgeOvercharge}: +
+                              {line.priceOverchargeAzn.toLocaleString(intlTag, {
                                 minimumFractionDigits: 2,
                               })}{" "}
                               AZN
@@ -488,19 +495,20 @@ export default function SplitScreenReviewer({
                           )}
                           {line.qtyShortageBaseUnits > 0 && (
                             <span className="px-2 py-0.5 rounded bg-rose-700 text-white text-[10px] font-semibold tracking-wide">
-                              ANBAR KƏSİRİ: -{line.qtyShortageBaseUnits}{" "}
+                              {d.reviewer.badgeShortage}: -
+                              {line.qtyShortageBaseUnits}{" "}
                               {line.normalizedUnit}
                             </span>
                           )}
                           {hasConversion && (
                             <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-900 border border-indigo-300 text-[10px] font-bold">
-                              AI ÇEVRİLMƏ: {line.normalizedQty}{" "}
+                              {d.reviewer.badgeConverted}: {line.normalizedQty}{" "}
                               {line.normalizedUnit}
                             </span>
                           )}
                           {!isRed && !isYellow && !hasConversion && (
                             <span className="text-[10px] font-semibold text-emerald-700">
-                              ✓ {line.mappedSkuCode} • Tam uyğun
+                              ✓ {line.mappedSkuCode} • {d.reviewer.badgeFullMatch}
                             </span>
                           )}
                         </div>
@@ -512,27 +520,27 @@ export default function SplitScreenReviewer({
                 {/* Document Footer Totals */}
                 <div className="mt-4 pt-3 border-t-2 border-slate-800 space-y-1.5 text-xs">
                   <div className="flex justify-between text-slate-600">
-                    <span>ƏDV-siz məbləğ (Subtotal):</span>
+                    <span>{d.reviewer.subtotalLabel}</span>
                     <span className="font-mono font-bold text-slate-900">
-                      {invoice.subtotal.toLocaleString("en-US", {
+                      {invoice.subtotal.toLocaleString(intlTag, {
                         minimumFractionDigits: 2,
                       })}{" "}
                       {invoice.currency}
                     </span>
                   </div>
                   <div className="flex justify-between text-slate-600">
-                    <span>ƏDV ({invoice.vatRate}%):</span>
+                    <span>{t(d.reviewer.vatWithRate, { rate: invoice.vatRate })}</span>
                     <span className="font-mono font-bold text-slate-900">
-                      {invoice.vatAmount.toLocaleString("en-US", {
+                      {invoice.vatAmount.toLocaleString(intlTag, {
                         minimumFractionDigits: 2,
                       })}{" "}
                       {invoice.currency}
                     </span>
                   </div>
                   <div className="flex justify-between items-center pt-2 border-t border-slate-200 text-sm font-semibold text-slate-900">
-                    <span>YEKUN FAKTURA MƏBLƏĞİ:</span>
+                    <span>{d.reviewer.grandTotalLabel}</span>
                     <span className="font-mono text-base text-blue-700">
-                      {invoice.grandTotal.toLocaleString("en-US", {
+                      {invoice.grandTotal.toLocaleString(intlTag, {
                         minimumFractionDigits: 2,
                       })}{" "}
                       {invoice.currency}
@@ -560,10 +568,13 @@ export default function SplitScreenReviewer({
                   <span
                     className={`inline-block px-3 py-1 rounded-full text-[0.8125rem] font-semibold ${bannerTheme.pill}`}
                   >
-                    {auditResult.statusLabelAz}
+                    {e(auditResult.statusI18n?.label, auditResult.statusLabelAz)}
                   </span>
                   <p className="text-sm text-white/95 font-medium mt-2 leading-relaxed">
-                    {auditResult.statusSubtitleAz}
+                    {e(
+                      auditResult.statusI18n?.subtitle,
+                      auditResult.statusSubtitleAz
+                    )}
                   </p>
                 </div>
               </div>
@@ -571,17 +582,17 @@ export default function SplitScreenReviewer({
               {auditResult.totalLeakageBlockedAzn > 0 ? (
                 <div className="bg-black/25 backdrop-blur-sm rounded-xl px-5 py-3.5 border border-white/20 text-right">
                   <div className="text-[0.6875rem] font-medium text-rose-100">
-                    Bloklanmış Artıq Ödəniş (ƏDV-siz)
+                    {d.reviewer.blockedLabel}
                   </div>
                   <div className="text-3xl font-semibold font-mono tracking-tight text-white mt-0.5">
                     <CountUpAzn value={auditResult.totalLeakageBlockedAzn} />{" "}
                     <span className="text-base">AZN</span>
                   </div>
                   <div className="text-xs font-mono text-rose-100 mt-0.5">
-                    18% ƏDV daxil:{" "}
+                    {d.reviewer.withVatLabel}:{" "}
                     <strong>
                       {auditResult.totalLeakageWithVatAzn.toLocaleString(
-                        "en-US",
+                        intlTag,
                         {
                           minimumFractionDigits: 2,
                           maximumFractionDigits: 2,
@@ -594,14 +605,14 @@ export default function SplitScreenReviewer({
               ) : (
                 <div className="bg-black/20 rounded-xl px-5 py-3.5 border border-white/20 text-right">
                   <div className="text-[0.6875rem] font-medium text-emerald-100">
-                    Təsdiqlənmiş Ödəniş (ƏDV daxil)
+                    {d.reviewer.approvedLabel}
                   </div>
                   <div className="text-3xl font-semibold font-mono tracking-tight text-white mt-0.5">
                     <CountUpAzn value={mathSummary.approvedPayableGrossAzn} />{" "}
                     <span className="text-base">AZN</span>
                   </div>
                   <div className="text-xs font-mono text-emerald-100 mt-0.5">
-                    Sıfır maliyyə sızması • 100% Uyğun
+                    {d.reviewer.zeroLeakage}
                   </div>
                 </div>
               )}
@@ -618,11 +629,11 @@ export default function SplitScreenReviewer({
 
           {/* Deterministic Math Shield Bar */}
           <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 mb-3">
               <div className="flex items-center gap-2">
                 <Calculator className="w-4 h-4 text-emerald-600" />
                 <span className="text-[0.8125rem] font-semibold text-slate-800">
-                  Deterministik Riyazi Qalxan (TypeScript Hesablaması)
+                  {d.reviewer.shieldTitle}
                 </span>
               </div>
               <span
@@ -633,18 +644,18 @@ export default function SplitScreenReviewer({
                 }`}
               >
                 {mathSummary.hasMathDiscrepancy
-                  ? "Riyazi Fərq Aşkarlandı!"
-                  : "✓ 18% ƏDV və Cəmlər Dəqiqdir"}
+                  ? d.reviewer.mathError
+                  : d.reviewer.mathOk}
               </span>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
               <div className="rounded-lg bg-slate-50 p-3 border border-slate-200">
                 <div className="text-slate-500 font-medium">
-                  Dəqiq Subtotal (ƏDV-siz)
+                  {d.reviewer.exactSubtotal}
                 </div>
                 <div className="text-base font-semibold font-mono text-slate-900 mt-0.5">
-                  {mathSummary.calculatedSubtotal.toLocaleString("en-US", {
+                  {mathSummary.calculatedSubtotal.toLocaleString(intlTag, {
                     minimumFractionDigits: 2,
                   })}{" "}
                   {invoice.currency}
@@ -653,10 +664,10 @@ export default function SplitScreenReviewer({
 
               <div className="rounded-lg bg-slate-50 p-3 border border-slate-200">
                 <div className="text-slate-500 font-medium">
-                  Dəqiq ƏDV ({invoice.vatRate}%)
+                  {t(d.reviewer.exactVat, { rate: invoice.vatRate })}
                 </div>
                 <div className="text-base font-semibold font-mono text-slate-900 mt-0.5">
-                  {mathSummary.calculatedVat.toLocaleString("en-US", {
+                  {mathSummary.calculatedVat.toLocaleString(intlTag, {
                     minimumFractionDigits: 2,
                   })}{" "}
                   {invoice.currency}
@@ -665,10 +676,10 @@ export default function SplitScreenReviewer({
 
               <div className="rounded-lg bg-slate-50 p-3 border border-slate-200">
                 <div className="text-slate-500 font-medium">
-                  Faktura Yekunu (Gross)
+                  {d.reviewer.grossTotal}
                 </div>
                 <div className="text-base font-semibold font-mono text-slate-900 mt-0.5">
-                  {mathSummary.calculatedGrandTotalAzn.toLocaleString("en-US", {
+                  {mathSummary.calculatedGrandTotalAzn.toLocaleString(intlTag, {
                     minimumFractionDigits: 2,
                   })}{" "}
                   AZN
@@ -677,10 +688,10 @@ export default function SplitScreenReviewer({
 
               <div className="rounded-lg bg-blue-50 p-3 border border-blue-200">
                 <div className="text-blue-700 font-bold">
-                  Ödənilməli Faktiki Məbləğ
+                  {d.reviewer.payableLabel}
                 </div>
                 <div className="text-base font-semibold font-mono text-blue-950 mt-0.5">
-                  {mathSummary.approvedPayableGrossAzn.toLocaleString("en-US", {
+                  {mathSummary.approvedPayableGrossAzn.toLocaleString(intlTag, {
                     minimumFractionDigits: 2,
                   })}{" "}
                   AZN
@@ -696,17 +707,17 @@ export default function SplitScreenReviewer({
                 <FileSpreadsheet className="w-5 h-5 text-blue-600" />
                 <div>
                   <h4 className="text-sm font-semibold text-slate-900">
-                    ERP-yə Hazır Məhsul Sətirləri (Human-in-the-Loop Redaktə)
+                    {d.reviewer.linesTitle}
                   </h4>
                   <p className="text-xs text-slate-500">
-                    İstənilən xananı (SKU, Miqdar, Qiymət) dəyişdikdə Deterministik Audit anında yenidən hesablanır
+                    {d.reviewer.editHint}
                   </p>
                 </div>
               </div>
 
               <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-700 bg-indigo-50 px-3 py-1 rounded-full border border-indigo-200">
                 <ArrowRightLeft className="w-3.5 h-3.5" />
-                Canlı İnteraktiv Cədvəl
+                {d.reviewer.liveTable}
               </span>
             </div>
 
@@ -715,12 +726,12 @@ export default function SplitScreenReviewer({
                 <thead>
                   <tr className="bg-slate-100 border-b border-slate-200 text-[0.6875rem] font-semibold text-slate-600">
                     <th className="py-3 px-3">#</th>
-                    <th className="py-3 px-3">Təchizatçı Yazılışı → ERP SKU</th>
-                    <th className="py-3 px-3">İlkin Miqdar</th>
-                    <th className="py-3 px-3">Normallaşmış</th>
-                    <th className="py-3 px-3">Vahid Qiymət</th>
-                    <th className="py-3 px-3">PO / Anbar Yoxlaması</th>
-                    <th className="py-3 px-3">Hesab</th>
+                    <th className="py-3 px-3">{d.reviewer.colMapping}</th>
+                    <th className="py-3 px-3">{d.reviewer.colOriginalQty}</th>
+                    <th className="py-3 px-3">{d.reviewer.colNormalized}</th>
+                    <th className="py-3 px-3">{d.common.unitPrice}</th>
+                    <th className="py-3 px-3">{d.reviewer.colCheck}</th>
+                    <th className="py-3 px-3">{d.reviewer.colGlAccount}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 text-xs">
@@ -752,7 +763,9 @@ export default function SplitScreenReviewer({
                           </div>
                           <div className="mt-1.5">
                             <select
-                              aria-label={`Sətir ${line.lineNumber} ERP SKU`}
+                              aria-label={t(d.reviewer.a11ySku, {
+                                line: line.lineNumber,
+                              })}
                               value={line.mappedSkuCode || ""}
                               onChange={(e) =>
                                 handleLineEdit(
@@ -763,7 +776,7 @@ export default function SplitScreenReviewer({
                               }
                               className="w-full max-w-[260px] rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-mono font-semibold text-blue-900 focus:border-blue-600 focus:outline-none"
                             >
-                              <option value="">-- Naməlum SKU --</option>
+                              <option value="">{d.reviewer.unknownSku}</option>
                               {ERP_SKUS.map((sku) => (
                                 <option key={sku.skuCode} value={sku.skuCode}>
                                   {sku.skuCode} | {sku.erpName}
@@ -776,14 +789,22 @@ export default function SplitScreenReviewer({
                           {line.skuMatchNote && (
                             <div
                               className="mt-1.5 flex items-start gap-1 text-[10px] leading-snug text-slate-500"
-                              title={`Uyğunluq balı: ${line.skuMatchScore}/100`}
+                              title={t(d.reviewer.matchScore, {
+                                score: line.skuMatchScore ?? 0,
+                              })}
                             >
                               <Wand2 className="w-3 h-3 mt-px shrink-0 text-indigo-500" />
                               <span>
                                 <strong className="text-indigo-700">
                                   {line.skuMatchScore}/100
                                 </strong>{" "}
-                                — {line.skuMatchNote}
+                                —{" "}
+                                {line.skuMatchNoteI18n?.length
+                                  ? line.skuMatchNoteI18n
+                                      .map((m) => e(m, ""))
+                                      .filter(Boolean)
+                                      .join(" • ")
+                                  : line.skuMatchNote}
                               </span>
                             </div>
                           )}
@@ -795,7 +816,9 @@ export default function SplitScreenReviewer({
                             <input
                               type="number"
                               step="any"
-                              aria-label={`Sətir ${line.lineNumber} miqdar`}
+                              aria-label={t(d.reviewer.a11yQty, {
+                                line: line.lineNumber,
+                              })}
                               value={line.rawQuantity}
                               onChange={(e) =>
                                 handleLineEdit(
@@ -815,14 +838,16 @@ export default function SplitScreenReviewer({
                         {/* Normalized ERP Quantity */}
                         <td className="py-3.5 px-3 font-mono">
                           <div className="font-semibold text-slate-900">
-                            {line.normalizedQty.toLocaleString("en-US")}{" "}
+                            {line.normalizedQty.toLocaleString(intlTag)}{" "}
                             <span className="text-blue-700">
                               {line.normalizedUnit}
                             </span>
                           </div>
                           {line.conversionFactor > 1 && (
                             <div className="text-[10px] text-indigo-700 font-semibold mt-0.5">
-                              ×{line.conversionFactor} çevrildi
+                              {t(d.reviewer.convertedBy, {
+                                factor: line.conversionFactor,
+                              })}
                             </div>
                           )}
                         </td>
@@ -833,7 +858,9 @@ export default function SplitScreenReviewer({
                             <input
                               type="number"
                               step="0.01"
-                              aria-label={`Sətir ${line.lineNumber} vahid qiymət`}
+                              aria-label={t(d.reviewer.a11yPrice, {
+                                line: line.lineNumber,
+                              })}
                               value={line.unitPrice}
                               onChange={(e) =>
                                 handleLineEdit(
@@ -847,7 +874,7 @@ export default function SplitScreenReviewer({
                           </div>
                           {line.contractedUnitPriceAzn !== null && (
                             <div className="text-[10px] font-mono text-slate-500 mt-1">
-                              PO norma:{" "}
+                              {d.reviewer.poNorm}:{" "}
                               <strong>
                                 {line.contractedUnitPriceAzn.toFixed(2)}
                               </strong>{" "}
@@ -868,13 +895,18 @@ export default function SplitScreenReviewer({
                             }`}
                           >
                             {line.lineStatus === "GREEN"
-                              ? "✓ 100% Uyğun"
+                              ? d.reviewer.fullMatch
                               : line.lineStatus === "RED"
-                              ? "✕ Kənarlaşma"
-                              : "! Yoxlama"}
+                              ? d.reviewer.deviation
+                              : d.reviewer.needsReview}
                           </span>
                           <p className="text-[11px] text-slate-600 mt-1 leading-snug">
-                            {line.statusNote}
+                            {line.statusNoteI18n?.length
+                              ? line.statusNoteI18n
+                                  .map((m) => e(m, ""))
+                                  .filter(Boolean)
+                                  .join(" • ")
+                              : line.statusNote}
                           </p>
                         </td>
 
@@ -884,7 +916,7 @@ export default function SplitScreenReviewer({
                           <div className="text-[10px] font-sans font-normal text-slate-400 truncate max-w-[90px]">
                             {line.glAccount
                               ? line.glAccount.split(" - ")[1]
-                              : "Təyin edilməyib"}
+                              : d.common.notSet}
                           </div>
                         </td>
                       </tr>

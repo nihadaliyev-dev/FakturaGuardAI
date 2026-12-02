@@ -23,6 +23,8 @@ import {
   MINUTES_ON_REVIEWED,
   type RoiAssumptions,
 } from "@/lib/roiModel";
+import { useI18n } from "@/lib/i18n/I18nProvider";
+import type { Dictionary } from "@/lib/i18n";
 
 interface CfoDashboardProps {
   sessionHistory: ProcessedHistoryEntry[];
@@ -122,12 +124,6 @@ export const BASELINE_HISTORY: ProcessedHistoryEntry[] = [
   },
 ];
 
-const azn = (v: number, digits = 2) =>
-  v.toLocaleString("en-US", {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  });
-
 interface SliderDef {
   key: keyof RoiAssumptions;
   label: string;
@@ -135,48 +131,54 @@ interface SliderDef {
   digits?: number;
 }
 
-const SLIDERS: SliderDef[] = [
-  { key: "invoicesPerMonth", label: "Aylıq faktura sayı", suffix: "ədəd" },
-  {
-    key: "manualMinutesPerInvoice",
-    label: "Əl ilə emal vaxtı",
-    suffix: "dəq/faktura",
-  },
-  {
-    key: "accountantCostPerHourAzn",
-    label: "Mühasibin saatlıq dəyəri",
-    suffix: "AZN/saat",
-  },
-  { key: "avgInvoiceValueAzn", label: "Orta faktura məbləği", suffix: "AZN" },
-  {
-    key: "errorInvoiceSharePct",
-    label: "Xətalı fakturaların payı",
-    suffix: "%",
-    digits: 1,
-  },
-  {
-    key: "avgErrorSizePct",
-    label: "Bir xətalı fakturada artıq məbləğ",
-    suffix: "%",
-    digits: 1,
-  },
-  {
-    key: "detectionRatePct",
-    label: "Agentin aşkarlama dərəcəsi",
-    suffix: "%",
-  },
-  { key: "stpRatePct", label: "Avto-təsdiq (STP) dərəcəsi", suffix: "%" },
-  {
-    key: "platformCostPerMonthAzn",
-    label: "Platforma + inference xərci",
-    suffix: "AZN/ay",
-  },
-];
+/** Built from the active dictionary, so the slider labels follow the language. */
+function useSliders(d: Dictionary): SliderDef[] {
+  return [
+    { key: "invoicesPerMonth", label: d.cfo.sliderInvoices, suffix: d.common.pieces },
+    {
+      key: "manualMinutesPerInvoice",
+      label: d.cfo.sliderManualMinutes,
+      suffix: d.common.minutesPerInvoice,
+    },
+    {
+      key: "accountantCostPerHourAzn",
+      label: d.cfo.sliderHourlyCost,
+      suffix: d.cfo.perHour,
+    },
+    { key: "avgInvoiceValueAzn", label: d.cfo.sliderAvgValue, suffix: "AZN" },
+    {
+      key: "errorInvoiceSharePct",
+      label: d.cfo.sliderErrorShare,
+      suffix: "%",
+      digits: 1,
+    },
+    {
+      key: "avgErrorSizePct",
+      label: d.cfo.sliderErrorSize,
+      suffix: "%",
+      digits: 1,
+    },
+    { key: "detectionRatePct", label: d.cfo.sliderDetection, suffix: "%" },
+    { key: "stpRatePct", label: d.cfo.stpAuto, suffix: "%" },
+    {
+      key: "platformCostPerMonthAzn",
+      label: d.cfo.sliderPlatform,
+      suffix: d.cfo.perMonthAzn,
+    },
+  ];
+}
 
 export default function CfoDashboard({
   sessionHistory,
   onJumpToAudit,
 }: CfoDashboardProps) {
+  const { d, t, intlTag } = useI18n();
+  const SLIDERS = useSliders(d);
+  const azn = (v: number, digits = 2) =>
+    v.toLocaleString(intlTag, {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    });
   const combinedRows = useMemo(
     () => [...sessionHistory, ...BASELINE_HISTORY],
     [sessionHistory]
@@ -229,31 +231,31 @@ export default function CfoDashboard({
     const share = (v: number) => (sum > 0 ? (v / sum) * 100 : 0);
     return [
       {
-        label: "Müqavilə qiymət şişirtməsi (PO fərqi)",
+        label: d.cfo.catPrice,
         amountAzn: totals.price,
         sharePct: share(totals.price),
         color: "bg-rose-600",
       },
       {
-        label: "Təkrar (dublikat) faktura ödənişləri",
+        label: d.cfo.catDuplicate,
         amountAzn: totals.dup,
         sharePct: share(totals.dup),
         color: "bg-amber-500",
       },
       {
-        label: "Anbar qəbul kəsiri (GRN miqdar fərqi)",
+        label: d.cfo.catQty,
         amountAzn: totals.qty,
         sharePct: share(totals.qty),
         color: "bg-indigo-600",
       },
       {
-        label: "ƏDV və sətir vurma xətaları",
+        label: d.cfo.catMathVat,
         amountAzn: totals.math,
         sharePct: share(totals.math),
         color: "bg-blue-500",
       },
     ];
-  }, [combinedRows]);
+  }, [combinedRows, d]);
 
   return (
     <div className="space-y-6">
@@ -261,26 +263,25 @@ export default function CfoDashboard({
       <div className="flex flex-wrap items-center justify-between gap-4 bg-white rounded-2xl border border-slate-200 px-6 py-5 shadow-sm">
         <div>
           <h2 className="text-2xl font-semibold text-slate-900 tracking-tight">
-            Maliyyə Direktoru (CFO) Analitika və ROI Paneli
+            {d.cfo.title}
           </h2>
-          <p className="text-sm text-slate-600 mt-0.5">
-            AzərSənaye İstehsalat MMC üzrə kreditor borclarının (AP) qorunması və
-            əməliyyat effektivliyi
-          </p>
+          <p className="text-sm text-slate-600 mt-0.5">{d.cfo.subtitle}</p>
         </div>
 
         <div className="flex items-center gap-3">
           <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-xs font-medium border border-slate-200">
             <Info className="w-3.5 h-3.5 text-slate-500" />
-            {sessionCount} canlı audit + {BASELINE_HISTORY.length} demo arxiv
-            qeydi
+            {t(d.cfo.recordCount, {
+              live: sessionCount,
+              demo: BASELINE_HISTORY.length,
+            })}
           </span>
           <button
             type="button"
             onClick={onJumpToAudit}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition"
           >
-            Yeni Faktura Yoxla
+            {d.cfo.newInvoice}
             <ArrowUpRight className="w-4 h-4" />
           </button>
         </div>
@@ -291,7 +292,7 @@ export default function CfoDashboard({
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
           <div className="flex items-center justify-between">
             <span className="text-[0.8125rem] font-semibold text-slate-500">
-              Yoxlanılmış Fakturalar
+              {d.cfo.auditedInvoices}
             </span>
             <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
               <FileCheck2 className="w-5 h-5" />
@@ -301,14 +302,14 @@ export default function CfoDashboard({
             {totalAudited}
           </div>
           <p className="text-xs text-emerald-700 font-bold mt-2">
-            +{sessionCount} faktura bu sessiyada yoxlanıldı
+            {t(d.cfo.auditedThisSession, { count: sessionCount })}
           </p>
         </div>
 
         <div className="bg-gradient-to-br from-rose-600 to-rose-700 text-white rounded-2xl border border-rose-700 p-6 shadow-md">
           <div className="flex items-center justify-between">
             <span className="text-[0.8125rem] font-semibold text-rose-100">
-              Bloklanmış Maliyyə Sızması
+              {d.cfo.blockedLeakage}
             </span>
             <div className="w-10 h-10 rounded-xl bg-white/15 text-white flex items-center justify-center">
               <ShieldCheck className="w-5 h-5" />
@@ -318,14 +319,14 @@ export default function CfoDashboard({
             {azn(totalBlockedAzn)} <span className="text-lg">AZN</span>
           </div>
           <p className="text-xs text-rose-100 font-semibold mt-2">
-            Cədvəldəki sətirlərin cəmi (ƏDV-siz, qiymət + anbar + dublikat)
+            {d.cfo.structureHint}
           </p>
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
           <div className="flex items-center justify-between">
             <span className="text-[0.8125rem] font-semibold text-slate-500">
-              Avto-Təsdiq (STP) Dərəcəsi
+              {d.cfo.stpRate}
             </span>
             <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
               <TrendingUp className="w-5 h-5" />
@@ -335,15 +336,14 @@ export default function CfoDashboard({
             {observedStpPct.toFixed(1)}%
           </div>
           <p className="text-xs text-slate-500 font-medium mt-2">
-            {greenCount}/{totalAudited} faktura insan müdaxiləsi olmadan 1C-yə
-            ötürüldü
+            {t(d.cfo.stpDetail, { green: greenCount, total: totalAudited })}
           </p>
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
           <div className="flex items-center justify-between">
             <span className="text-[0.8125rem] font-semibold text-slate-500">
-              Qənaət Edilən Mühasib Vaxtı
+              {d.cfo.savedTime}
             </span>
             <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
               <Clock className="w-5 h-5" />
@@ -351,11 +351,14 @@ export default function CfoDashboard({
           </div>
           <div className="text-4xl font-semibold font-mono text-slate-900 mt-3">
             {observedHoursSaved.toFixed(1)}{" "}
-            <span className="text-lg font-sans">saat</span>
+            <span className="text-lg font-sans">{d.cfo.hours}</span>
           </div>
           <p className="text-xs text-slate-500 font-medium mt-2">
-            {totalAudited} faktura × ({assumptions.manualMinutesPerInvoice} dəq −{" "}
-            {roi.blendedMinutesPerInvoice} dəq)
+            {t(d.cfo.savedTimeDetail, {
+              count: totalAudited,
+              manual: assumptions.manualMinutesPerInvoice,
+              blended: roi.blendedMinutesPerInvoice,
+            })}
           </p>
         </div>
       </div>
@@ -366,7 +369,7 @@ export default function CfoDashboard({
           <div className="flex items-center gap-2">
             <SlidersHorizontal className="w-5 h-5 text-blue-600" />
             <h3 className="text-base font-semibold text-slate-900">
-              İqtisadi Səmərə Modeli — bütün parametrləri dəyişə bilərsiniz
+              {d.cfo.modelTitle}
             </h3>
           </div>
           <div className="flex items-center gap-2">
@@ -376,7 +379,7 @@ export default function CfoDashboard({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold border border-emerald-200 transition"
             >
               <Calculator className="w-3.5 h-3.5" />
-              Faktiki STP-ni tətbiq et ({observedStpPct.toFixed(0)}%)
+              {t(d.cfo.applyObservedStp, { pct: observedStpPct.toFixed(0) })}
             </button>
             <button
               type="button"
@@ -384,7 +387,7 @@ export default function CfoDashboard({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 transition"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              Sıfırla
+              {d.common.reset}
             </button>
           </div>
         </div>
@@ -406,7 +409,7 @@ export default function CfoDashboard({
                       {s.label}
                     </label>
                     <span className="font-mono text-sm font-semibold text-slate-900 tabular-nums">
-                      {value.toLocaleString("en-US", {
+                      {value.toLocaleString(intlTag, {
                         minimumFractionDigits: s.digits ?? 0,
                         maximumFractionDigits: s.digits ?? 0,
                       })}
@@ -437,7 +440,7 @@ export default function CfoDashboard({
           <div className="xl:col-span-5 space-y-3">
             <div className="rounded-2xl bg-gradient-to-br from-slate-900 to-slate-800 text-white p-5 shadow-md">
               <div className="text-[0.6875rem] font-semibold text-slate-300">
-                Xalis illik fayda
+                {d.cfo.netYearly}
               </div>
               <div className="text-4xl font-semibold font-mono mt-1.5 tabular-nums">
                 {azn(roi.netBenefitPerYearAzn, 0)}{" "}
@@ -445,15 +448,19 @@ export default function CfoDashboard({
               </div>
               <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
                 <div className="rounded-xl bg-white/10 px-3 py-2">
-                  <div className="text-slate-300 font-semibold">ROI əmsalı</div>
+                  <div className="text-slate-300 font-semibold">
+                    {d.cfo.outRoi}
+                  </div>
                   <div className="font-mono font-semibold text-base">
                     {roi.roiMultiple.toFixed(1)}×
                   </div>
                 </div>
                 <div className="rounded-xl bg-white/10 px-3 py-2">
-                  <div className="text-slate-300 font-semibold">Özünüödəmə</div>
+                  <div className="text-slate-300 font-semibold">
+                    {d.cfo.outPayback}
+                  </div>
                   <div className="font-mono font-semibold text-base">
-                    {roi.paybackDays.toFixed(1)} gün
+                    {roi.paybackDays.toFixed(1)} {d.cfo.days}
                   </div>
                 </div>
               </div>
@@ -462,45 +469,59 @@ export default function CfoDashboard({
             <dl className="rounded-2xl border border-slate-200 divide-y divide-slate-100 text-xs overflow-hidden">
               {[
                 {
-                  k: "Qalıq insan əməyi",
-                  v: `${roi.blendedMinutesPerInvoice} dəq/faktura`,
+                  k: d.cfo.outResidual,
+                  v: `${roi.blendedMinutesPerInvoice} ${d.common.minutesPerInvoice}`,
                 },
                 {
-                  k: "Qənaət edilən vaxt",
-                  v: `${azn(roi.hoursSavedPerMonth, 1)} saat/ay`,
+                  k: d.cfo.outSavedTime,
+                  v: t(d.cfo.hoursPerMonth, {
+                    value: azn(roi.hoursSavedPerMonth, 1),
+                  }),
                 },
                 {
-                  k: "Əmək qənaəti",
-                  v: `${azn(roi.laborSavingPerMonthAzn)} AZN/ay`,
+                  k: d.cfo.outLabour,
+                  v: t(d.cfo.aznPerMonth, {
+                    value: azn(roi.laborSavingPerMonthAzn),
+                  }),
                 },
                 {
-                  k: "Aylıq satınalma həcmi",
+                  k: d.cfo.sliderSpend,
                   v: `${azn(roi.monthlySpendAzn, 0)} AZN`,
                 },
                 {
-                  k: "Xətalı faktura sayı",
-                  v: `${azn(roi.erroneousInvoicesPerMonth, 1)} ədəd/ay`,
+                  k: d.cfo.outErroneous,
+                  v: t(d.cfo.unitsPerMonth, {
+                    value: azn(roi.erroneousInvoicesPerMonth, 1),
+                  }),
                 },
                 {
-                  k: "Nəzəri sızma həcmi",
-                  v: `${azn(roi.theoreticalLeakageAzn)} AZN/ay`,
+                  k: d.cfo.outTheoretical,
+                  v: t(d.cfo.aznPerMonth, {
+                    value: azn(roi.theoreticalLeakageAzn),
+                  }),
                 },
                 {
-                  k: "Agentin tutduğu sızma",
-                  v: `${azn(roi.recoveredLeakagePerMonthAzn)} AZN/ay`,
+                  k: d.cfo.outCaught,
+                  v: t(d.cfo.aznPerMonth, {
+                    value: azn(roi.recoveredLeakagePerMonthAzn),
+                  }),
                 },
                 {
-                  k: "Ümumi fayda",
-                  v: `${azn(roi.grossBenefitPerMonthAzn)} AZN/ay`,
+                  k: d.cfo.outGross,
+                  v: t(d.cfo.aznPerMonth, {
+                    value: azn(roi.grossBenefitPerMonthAzn),
+                  }),
                 },
                 {
-                  k: "Platforma xərci",
-                  v: `− ${azn(assumptions.platformCostPerMonthAzn)} AZN/ay`,
+                  k: d.cfo.sliderPlatform,
+                  v: t(d.cfo.minusAznPerMonth, {
+                    value: azn(assumptions.platformCostPerMonthAzn),
+                  }),
                 },
               ].map((row) => (
                 <div
                   key={row.k}
-                  className="flex items-center justify-between px-4 py-2"
+                  className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2"
                 >
                   <dt className="text-slate-600 font-semibold">{row.k}</dt>
                   <dd className="font-mono font-bold text-slate-900 tabular-nums">
@@ -508,9 +529,9 @@ export default function CfoDashboard({
                   </dd>
                 </div>
               ))}
-              <div className="flex items-center justify-between px-4 py-2.5 bg-emerald-50">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2.5 bg-emerald-50">
                 <dt className="text-emerald-900 font-semibold">
-                  Xalis aylıq fayda
+                  {d.cfo.outNet}
                 </dt>
                 <dd
                   className={`font-mono font-semibold tabular-nums ${
@@ -530,7 +551,7 @@ export default function CfoDashboard({
         <div className="px-6 pb-6">
           <div className="rounded-xl bg-slate-50 border border-slate-200 p-4">
             <div className="text-[0.6875rem] font-semibold text-slate-500 mb-2">
-              İstifadə olunan düsturlar (gizli sabit yoxdur)
+              {d.cfo.formulasTitle}
             </div>
             <ul className="space-y-1 font-mono text-[11px] text-slate-700 leading-relaxed">
               {Object.values(ROI_FORMULAS).map((f) => (
@@ -538,11 +559,10 @@ export default function CfoDashboard({
               ))}
             </ul>
             <p className="mt-2.5 text-[11px] text-slate-500 leading-relaxed">
-              Qalıq insan əməyi avto-təsdiqlənmiş faktura üçün{" "}
-              {MINUTES_ON_AUTO_APPROVED} dəq (1C qeydinin nəzarəti), mühasib
-              yoxlamasına düşən faktura üçün {MINUTES_ON_REVIEWED} dəq (çıxarış
-              və 3-tərəfli üzləşdirmə artıq hazır olduğu üçün sıfırdan
-              daxiletmədən sürətlidir) qəbul edilir.
+              {t(d.cfo.residualNote, {
+                auto: MINUTES_ON_AUTO_APPROVED,
+                reviewed: MINUTES_ON_REVIEWED,
+              })}
             </p>
           </div>
         </div>
@@ -554,12 +574,11 @@ export default function CfoDashboard({
           <div className="flex items-center gap-2 mb-1">
             <AlertOctagon className="w-5 h-5 text-rose-600" />
             <h3 className="text-base font-semibold text-slate-900">
-              Tutulmuş Maliyyə İtkilərinin Strukturu
+              {d.cfo.structureTitle}
             </h3>
           </div>
           <p className="text-[11px] text-slate-500 mb-4">
-            Audit mühərrikinin qaytardığı məbləğlərdən hesablanır — faizlər sabit
-            deyil, cəmi {azn(totalBlockedAzn)} AZN.
+            {t(d.cfo.structureBasis, { total: azn(totalBlockedAzn) })}
           </p>
 
           <div className="space-y-4">
@@ -587,12 +606,12 @@ export default function CfoDashboard({
 
         {/* Dynamic History Table */}
         <div className="xl:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+          <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <h3 className="text-base font-semibold text-slate-900">
-              Son Audit Edilmiş Hesab-Fakturalar (Canlı Tarixçə)
+              {d.cfo.historyTitle}
             </h3>
             <span className="text-xs font-mono font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-full">
-              Real-vaxt yenilənir
+              {d.cfo.liveUpdate}
             </span>
           </div>
 
@@ -600,12 +619,14 @@ export default function CfoDashboard({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-100 border-b border-slate-200 text-[0.6875rem] font-semibold text-slate-600">
-                  <th className="py-3 px-4">Faktura №</th>
-                  <th className="py-3 px-4">Təchizatçı</th>
-                  <th className="py-3 px-4">PO №</th>
-                  <th className="py-3 px-4 text-right">Məbləğ (AZN)</th>
-                  <th className="py-3 px-4 text-right">Qorunan Vəsait</th>
-                  <th className="py-3 px-4">Qərar</th>
+                  <th className="py-3 px-4">{d.erpDb.colInvoiceNo}</th>
+                  <th className="py-3 px-4">{d.common.supplier}</th>
+                  <th className="py-3 px-4">{d.cfo.colPoNumber}</th>
+                  <th className="py-3 px-4 text-right">{d.common.amountAzn}</th>
+                  <th className="py-3 px-4 text-right">
+                    {d.cfo.protectedFunds}
+                  </th>
+                  <th className="py-3 px-4">{d.status.decision}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 text-xs">
@@ -643,10 +664,10 @@ export default function CfoDashboard({
                         }`}
                       >
                         {row.status === "GREEN"
-                          ? "YAŞIL (Təsdiq)"
+                          ? d.status.GREEN
                           : row.status === "RED"
-                          ? "QIRMIZI (Blok)"
-                          : "SARI (Yoxlama)"}
+                          ? d.status.RED
+                          : d.status.YELLOW}
                       </span>
                     </td>
                   </tr>
